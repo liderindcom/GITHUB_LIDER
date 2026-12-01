@@ -59,6 +59,31 @@ function tokenIsValid(request: Request) {
   return Boolean(expected && received && expected === received);
 }
 
+const normalizeLogicalStoreId = (value: string) => value.replace(/^0+(?=\d)/, "") || "0";
+
+function resolveRmsStoreId(logicalStoreId: string) {
+  const candidates = db
+    .prepare(
+      `
+        SELECT DISTINCT btrim(lojaId::text) AS "lojaId"
+          FROM estoque
+         WHERE btrim(lojaId::text) = ?
+            OR (
+              btrim(lojaId::text) ~ '^[0-9]+$'
+              AND length(btrim(lojaId::text)) = length(?) + 1
+              AND left(btrim(lojaId::text), length(?)) = ?
+            )
+         ORDER BY CASE WHEN btrim(lojaId::text) = ? THEN 0 ELSE 1 END,
+                  length(btrim(lojaId::text)),
+                  btrim(lojaId::text)
+      `,
+    )
+    .all(logicalStoreId, logicalStoreId, logicalStoreId, logicalStoreId, logicalStoreId) as Array<{
+    lojaId: string;
+  }>;
+  return candidates[0]?.lojaId || logicalStoreId;
+}
+
 export const Route = createFileRoute("/api/atlas/arquivo-b")({
   server: {
     handlers: {
@@ -72,6 +97,8 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
         if (!storeId) {
           return Response.json({ error: "storeId é obrigatório." }, { status: 400 });
         }
+        const logicalStoreId = normalizeLogicalStoreId(storeId);
+        const rmsStoreId = resolveRmsStoreId(logicalStoreId);
 
         const sectionCodes = [...new Set(
           (url.searchParams.get("sectionCodes") ?? "")
@@ -280,7 +307,16 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
              LIMIT 50000
           `,
           )
-          .all(...sectionCodes, storeId, ...sectionCodes, storeId, storeId, storeId, storeId, ...sectionCodes) as typeof rows;
+          .all(
+            ...sectionCodes,
+            rmsStoreId,
+            ...sectionCodes,
+            rmsStoreId,
+            rmsStoreId,
+            rmsStoreId,
+            rmsStoreId,
+            ...sectionCodes,
+          ) as typeof rows;
         } finally {
           liberarConsultaArquivoB();
         }
