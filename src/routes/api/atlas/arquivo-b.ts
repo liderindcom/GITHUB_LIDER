@@ -65,17 +65,20 @@ function resolveRmsStoreId(logicalStoreId: string) {
   const candidates = db
     .prepare(
       `
-        SELECT DISTINCT btrim(lojaId::text) AS "lojaId"
-          FROM estoque
-         WHERE btrim(lojaId::text) = ?
-            OR (
-              btrim(lojaId::text) ~ '^[0-9]+$'
-              AND length(btrim(lojaId::text)) = length(?) + 1
-              AND left(btrim(lojaId::text), length(?)) = ?
-            )
-         ORDER BY CASE WHEN btrim(lojaId::text) = ? THEN 0 ELSE 1 END,
-                  length(btrim(lojaId::text)),
-                  btrim(lojaId::text)
+        SELECT "lojaId"
+          FROM (
+            SELECT DISTINCT btrim(lojaId::text) AS "lojaId"
+              FROM estoque
+             WHERE btrim(lojaId::text) = ?
+                OR (
+                  btrim(lojaId::text) ~ '^[0-9]+$'
+                  AND length(btrim(lojaId::text)) = length(?) + 1
+                  AND left(btrim(lojaId::text), length(?)) = ?
+                )
+          ) candidates
+         ORDER BY CASE WHEN "lojaId" = ? THEN 0 ELSE 1 END,
+                  length("lojaId"),
+                  "lojaId"
       `,
     )
     .all(logicalStoreId, logicalStoreId, logicalStoreId, logicalStoreId, logicalStoreId) as Array<{
