@@ -17,6 +17,8 @@ type ArquivoBRow = {
   topStar: boolean;
   classeTopStar: string | null;
   system: string | null;
+  dailyDemand: number;
+  monthlyAverage: number;
   windows: Array<[number, number, number]>;
   stock: number;
   standardStock: number | null;
@@ -290,6 +292,7 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
               LEFT JOIN topstar t ON t.sku = p.sku
              WHERE COALESCE(p.emlinha, 0) = 1
                AND upper(btrim(COALESCE(p.sistematica, ''))) IN ('1', '01', '11', 'ESTOCADO', 'D. LOJA', 'CROSS-DOCKING', 'CROSS DOCKING', 'CROSSDOCKING')
+               AND COALESCE(e.capacidadeDeposito, 0) > 0
                AND (
                  EXISTS (SELECT 1 FROM estoque mix_e WHERE mix_e.sku = p.sku AND mix_e.lojaId = ?)
                  OR EXISTS (
@@ -312,11 +315,11 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
           )
           .all(
             ...sectionCodes,
-            rmsStoreId,
+            logicalStoreId,
             ...sectionCodes,
             rmsStoreId,
             rmsStoreId,
-            rmsStoreId,
+            logicalStoreId,
             rmsStoreId,
             ...sectionCodes,
           ) as typeof rows;
@@ -329,7 +332,12 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
           const date = new Date(today.getFullYear(), today.getMonth() - index, 1);
           return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
         });
-        const payload: ArquivoBRow[] = rows.map((row) => ({
+        const payload: ArquivoBRow[] = rows.map((row) => {
+          const monthlyAverage = windows
+            .slice(1, 4)
+            .reduce((total, month) => total + Number(row.meses?.[month] || 0), 0) / 3;
+          const dailyDemand = monthlyAverage / 30;
+          return {
           sku: String(row.sku),
           description: row.description || "",
           departmentCode: row.departmentCode,
@@ -344,6 +352,8 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
           topStar: Boolean(row.topStar),
           classeTopStar: row.classeTopStar,
           system: row.system || "01",
+          dailyDemand,
+          monthlyAverage,
           windows: windows.map((month) => [Number(row.meses?.[month] || 0), 0, 0]),
           stock: Number(row.stock || 0),
           standardStock: row.standardStock == null ? null : Number(row.standardStock),
@@ -360,7 +370,8 @@ export const Route = createFileRoute("/api/atlas/arquivo-b")({
           historyDays: row.monthsWithSales === 0 ? null : row.monthsWithSales * 30,
           ruptureDays: 0,
           preRuptureDemand: null,
-        }));
+          };
+        });
         const generatedAt = new Date().toISOString();
         arquivoBCache.set(cacheKey, { expiresAt: Date.now() + ARQUIVO_B_CACHE_TTL_MS, generatedAt, rows: payload });
         while (arquivoBCache.size > ARQUIVO_B_CACHE_MAX) arquivoBCache.delete(arquivoBCache.keys().next().value as string);
