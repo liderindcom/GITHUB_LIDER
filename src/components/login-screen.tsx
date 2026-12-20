@@ -21,6 +21,24 @@ const destaques = [
   { icone: KeyRound, titulo: "Antecipação", texto: "Simulador de taxas pro-rata dia" },
 ];
 
+const CHAVE_RECUPERACAO_LOGIN = "portal:login:recuperacao-versao";
+
+function recuperarVersaoLogin(error: unknown) {
+  if (typeof window === "undefined") return false;
+  const mensagem = error instanceof Error ? error.message : String(error ?? "");
+  if (
+    !/server function info not found|server action|serverfn|failed to fetch|seroval error|deserialize/i.test(
+      mensagem,
+    )
+  ) {
+    return false;
+  }
+  if (window.sessionStorage.getItem(CHAVE_RECUPERACAO_LOGIN) === "1") return false;
+  window.sessionStorage.setItem(CHAVE_RECUPERACAO_LOGIN, "1");
+  window.location.reload();
+  return true;
+}
+
 export function LoginScreen() {
   const navigate = useNavigate();
   const { entrar } = usePortal();
@@ -47,9 +65,11 @@ export function LoginScreen() {
           data: { username: codigo.trim(), senha },
         }).catch((err) => {
           console.error("login interno", err);
+          if (recuperarVersaoLogin(err)) return undefined;
           return undefined;
         });
         if (userInterno) {
+          window.sessionStorage.removeItem(CHAVE_RECUPERACAO_LOGIN);
           entrar(undefined, userInterno);
           toast.success("Acesso administrativo liberado", {
             description: `Bem-vindo, ${userInterno.nome}.`,
@@ -57,7 +77,7 @@ export function LoginScreen() {
           navigate({ to: "/admin-fornecedores" });
           return;
         }
-        setErro("Informe o e-mail do usuário. É o login da sua conta — não deixe em branco.");
+        setErro("Usuário interno ou senha inválidos. Para acesso interno, deixe o e-mail em branco.");
         return;
       }
 
@@ -66,6 +86,7 @@ export function LoginScreen() {
         data: { codigo: ident, email, senha },
       });
       if (usuario) {
+        window.sessionStorage.removeItem(CHAVE_RECUPERACAO_LOGIN);
         const precisa = Boolean(usuario.precisaTrocarSenha);
         entrar(usuario.codigo, undefined, {
           nome: usuario.nome,
@@ -102,6 +123,7 @@ export function LoginScreen() {
       }
     } catch (err) {
       console.error("Erro no login:", err);
+      if (recuperarVersaoLogin(err)) return;
       const msg = err instanceof Error ? err.message : "";
       setErro(
         msg && !/server action|serverFn|conexão/i.test(msg)

@@ -6,7 +6,6 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
-  ImagePlus,
   Info,
   PackagePlus,
   Pencil,
@@ -42,7 +41,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { usePortal } from "@/context/portal-context";
 import {
   ALIASES_FICHA_LIDER,
@@ -69,7 +67,7 @@ export const Route = createFileRoute("/_portal/catalogo-comercial")({
       { title: "Catálogo Comercial | Portal do Fornecedor" },
       {
         name: "description",
-        content: "Apresente lançamentos, coleções e produtos ao Grupo Líder.",
+        content: "Cadastre produtos conforme a ficha comercial e logística do Grupo Líder.",
       },
     ],
   }),
@@ -118,6 +116,15 @@ function CatalogoComercialPage() {
         : Number(valor)
       : valor;
     setForm((atual) => ({ ...atual, [campo]: valorFinal }));
+  };
+
+  const fichaDoForm = fichaImportada(form);
+  const alterarFicha = (campo: string, valor: string, numerico = false) => {
+    const valorFinal = numerico ? valorNumeroFicha(valor) : valor.trim() || null;
+    setForm((atual) => ({
+      ...atual,
+      dadosFichaLiderJson: JSON.stringify({ ...fichaImportada(atual), [campo]: valorFinal }),
+    }));
   };
 
   const limparEdicao = () => {
@@ -197,10 +204,17 @@ function CatalogoComercialPage() {
   const baixarModeloCatalogo = () => {
     const planilha = XLSX.utils.json_to_sheet([
       {
+        Departamento: "Mercearia seca",
+        Seção: "Conservas",
+        Grupo: "Pescados",
+        Subgrupo: "Sardinhas",
+        "Sistemática de Abastecimento": "ESTOCADO",
+        "Regra de validade mínima (%)": 50,
         "Cod Interno": "REF-001",
         "Descrição do Produto": "Produto exemplo",
         "Embl. Qtde na Cx": 12,
         "Custo do Fornecedor": 29.9,
+        "Condição de Entrega": "UNIDADE",
         "IPI %": 0,
         "Prazo de Entrega (dias)": 15,
         Frete: "CIF",
@@ -442,18 +456,18 @@ function CatalogoComercialPage() {
   return (
     <PortalLayout
       titulo="Catálogo Comercial"
-      descricao="Apresente produtos, coleções e oportunidades ao Grupo Líder."
+      descricao="Cadastre cada produto conforme a ficha comercial, fiscal e logística do Grupo Líder."
     >
       <div className="space-y-6 pb-10">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-              Nova frente comercial
+              Ficha de produto
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">Catálogo Comercial</h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Apresente lançamentos, coleções e oportunidades para os compradores do Grupo Líder. O
-              catálogo não altera o cadastro oficial nem gera pedido automaticamente.
+              Preencha os dados comerciais, fiscais, de validade, embalagem e pallet solicitados
+              para análise do comprador. O envio não altera o cadastro oficial nem gera pedido.
             </p>
           </div>
           <Badge variant="outline" className="w-fit gap-1.5 px-3 py-1.5">
@@ -461,7 +475,7 @@ function CatalogoComercialPage() {
           </Badge>
         </div>
 
-        <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+        <div>
           <Card id="form-catalogo" className="border-primary/20 shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -486,117 +500,70 @@ function CatalogoComercialPage() {
                   </Button>
                 </div>
               )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Campo
-                  label="Código fornecedor"
-                  value={form.codigoFornecedor ?? ""}
-                  onChange={(v) => alterar("codigoFornecedor", v)}
-                />
-                <Campo
-                  label="Descrição comercial *"
-                  value={form.descricao}
-                  onChange={(v) => alterar("descricao", v)}
-                  placeholder="Descrição do produto ou coleção"
-                />
-                <Campo
-                  label="Marca"
-                  value={form.marca ?? ""}
-                  onChange={(v) => alterar("marca", v)}
-                  placeholder="Marca ou linha"
-                />
-                <Campo
-                  label="Categoria"
-                  value={form.categoria ?? ""}
-                  onChange={(v) => alterar("categoria", v)}
-                  placeholder="Moda, pet, farma..."
-                />
-                <Campo
-                  label="Subcategoria"
-                  value={form.subcategoria ?? ""}
-                  onChange={(v) => alterar("subcategoria", v)}
-                  placeholder="Ex.: vestidos"
-                />
-                <Campo
-                  label="SKU RMS"
-                  value={form.skuReferencia ?? ""}
-                  onChange={(v) => alterar("skuReferencia", v)}
-                />
-                <Campo
-                  label="Imagem URL"
-                  value={form.imagemUrl ?? ""}
-                  onChange={(v) => alterar("imagemUrl", v)}
-                  placeholder="https://..."
-                />
-                <Campo
-                  label="Preço sugerido"
-                  value={form.precoSugerido?.toString() ?? ""}
-                  onChange={(v) => alterar("precoSugerido", v)}
-                  inputMode="decimal"
-                />
-                <Campo
-                  label="Início validade preço"
-                  value={form.precoValidadeInicio ?? ""}
-                  onChange={(v) => alterar("precoValidadeInicio", v)}
-                  placeholder="AAAA-MM-DD"
-                />
-                <Campo
-                  label="Fim validade preço"
-                  value={form.precoValidadeFim ?? ""}
-                  onChange={(v) => alterar("precoValidadeFim", v)}
-                  placeholder="AAAA-MM-DD"
-                />
-                <Campo
-                  label="Estoque disponível"
-                  value={form.estoqueDisponivel?.toString() ?? ""}
-                  onChange={(v) => alterar("estoqueDisponivel", v)}
-                  inputMode="numeric"
-                />
-                <Campo
-                  label="Prazo entrega dias"
-                  value={form.prazoEntregaDias?.toString() ?? ""}
-                  onChange={(v) => alterar("prazoEntregaDias", v)}
-                  inputMode="numeric"
-                />
-                <Campo
-                  label="Pedido mínimo"
-                  value={form.pedidoMinimo?.toString() ?? ""}
-                  onChange={(v) => alterar("pedidoMinimo", v)}
-                  inputMode="numeric"
-                />
-                <Campo
-                  label="Coleção"
-                  value={form.colecao ?? ""}
-                  onChange={(v) => alterar("colecao", v)}
-                  placeholder="Ex.: Primavera 2027"
-                />
-                <Campo
-                  label="Estação"
-                  value={form.estacao ?? ""}
-                  onChange={(v) => alterar("estacao", v)}
-                  placeholder="Ex.: Verão, Natal, Círio"
-                />
-                <Campo
-                  label="Evento"
-                  value={form.evento ?? ""}
-                  onChange={(v) => alterar("evento", v)}
-                  placeholder="Ex.: Dia das Mães"
-                />
-                <Campo
-                  label="Variações"
-                  value={form.variacoesJson ?? ""}
-                  onChange={(v) => alterar("variacoesJson", v)}
-                  placeholder="Ex.: cores, tamanhos, voltagens"
-                />
+              <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+                <p className="font-medium">Fornecedor</p>
+                <p className="mt-1 text-muted-foreground">
+                  Cód. Forn: {codigoFornecedorAtivo} · Nome fornecedor: {fornecedor.nome}
+                </p>
               </div>
-              <div className="space-y-2">
-                <Label>Ficha técnica</Label>
-                <Textarea
-                  value={form.fichaTecnica ?? ""}
-                  onChange={(e) => alterar("fichaTecnica", e.target.value)}
-                  placeholder="Materiais, composição, diferenciais e condições."
-                  rows={5}
-                />
-              </div>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold">Classificação do produto</legend>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <Campo label="Departamento" value={String(fichaDoForm.departamento ?? "")} onChange={(v) => alterarFicha("departamento", v)} />
+                  <Campo label="Seção" value={String(fichaDoForm.secao ?? "")} onChange={(v) => alterarFicha("secao", v)} />
+                  <Campo label="Grupo" value={String(fichaDoForm.grupo ?? "")} onChange={(v) => alterarFicha("grupo", v)} />
+                  <Campo label="Subgrupo" value={String(fichaDoForm.subgrupo ?? "")} onChange={(v) => alterarFicha("subgrupo", v)} />
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold">Abastecimento e validade</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <CampoSelecao label="Sistemática de abastecimento" value={String(fichaDoForm.sistematicaAbastecimento ?? "")} onChange={(v) => alterarFicha("sistematicaAbastecimento", v)} opcoes={["ESTOCADO", "DIRETO LOJA", "DIRETÍSSIMO", "CROSSDOCKING"]} />
+                  <Campo label="Regra de validade mínima (%)" value={String(fichaDoForm.regraValidadePct ?? 50)} onChange={(v) => alterarFicha("regraValidadePct", v, true)} inputMode="decimal" />
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold">Produto e condição comercial</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Campo label="Referência (código do produto para o fornecedor)" value={form.codigoFornecedor ?? ""} onChange={(v) => { alterar("codigoFornecedor", v); alterar("skuReferencia", v); alterarFicha("codigoInterno", v); }} />
+                  <Campo label="Produto (volume ou peso no final da descrição) *" value={form.descricao} onChange={(v) => alterar("descricao", v)} />
+                  <Campo label="Imagem do produto (URL)" value={form.imagemUrl ?? ""} onChange={(v) => alterar("imagemUrl", v)} placeholder="https://..." />
+                  <Campo label="Qtde na CX (múltiplo de compra)" value={String(fichaDoForm.embalagemQuantidade ?? "")} onChange={(v) => alterarFicha("embalagemQuantidade", v, true)} inputMode="numeric" />
+                  <Campo label="Custo (sem ST e sem IPI)" value={String(fichaDoForm.custoFornecedor ?? "")} onChange={(v) => alterarFicha("custoFornecedor", v, true)} inputMode="decimal" />
+                  <CampoSelecao label="Na NF fatura como" value={String(fichaDoForm.condicaoFaturamento ?? "")} onChange={(v) => alterarFicha("condicaoFaturamento", v)} opcoes={["CAIXA", "UNIDADE", "KG"]} />
+                  <Campo label="IPI (%)" value={String(fichaDoForm.ipiPct ?? "")} onChange={(v) => alterarFicha("ipiPct", v, true)} inputMode="decimal" />
+                  <Campo label="Prazo de entrega (dias)" value={String(fichaDoForm.prazoEntregaDias ?? "")} onChange={(v) => { alterarFicha("prazoEntregaDias", v, true); alterar("prazoEntregaDias", v); }} inputMode="numeric" />
+                  <CampoSelecao label="Frete" value={String(fichaDoForm.freteTipo ?? "")} onChange={(v) => alterarFicha("freteTipo", v)} opcoes={["CIF", "FOB"]} />
+                  <Campo label="EAN13" value={String(fichaDoForm.ean13 ?? "")} onChange={(v) => alterarFicha("ean13", v)} />
+                  <Campo label="DUN14" value={String(fichaDoForm.dun14 ?? "")} onChange={(v) => alterarFicha("dun14", v)} />
+                  <CampoSelecao label="Controla validade?" value={String(fichaDoForm.controlaValidade ?? "")} onChange={(v) => alterarFicha("controlaValidade", v)} opcoes={["SIM", "NÃO"]} />
+                  <Campo label="Validade em dias" value={String(fichaDoForm.validadeDias ?? "")} onChange={(v) => alterarFicha("validadeDias", v, true)} inputMode="numeric" />
+                  <Campo label="Dias de validade mínima para recebimento" value={String(fichaDoForm.diasValidadeMinima ?? "")} onChange={(v) => alterarFicha("diasValidadeMinima", v, true)} inputMode="numeric" />
+                  <Campo label="NCM" value={String(fichaDoForm.ncm ?? "")} onChange={(v) => alterarFicha("ncm", v)} />
+                  <Campo label="CEST" value={String(fichaDoForm.cest ?? "")} onChange={(v) => alterarFicha("cest", v)} />
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold">Dimensão da embalagem</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Campo label="Caixa: comp. (cm)" value={String(fichaDoForm.caixaComprimentoCm ?? "")} onChange={(v) => alterarFicha("caixaComprimentoCm", v, true)} inputMode="decimal" />
+                  <Campo label="Caixa: larg. (cm)" value={String(fichaDoForm.caixaLarguraCm ?? "")} onChange={(v) => alterarFicha("caixaLarguraCm", v, true)} inputMode="decimal" />
+                  <Campo label="Caixa: alt. (cm)" value={String(fichaDoForm.caixaAlturaCm ?? "")} onChange={(v) => alterarFicha("caixaAlturaCm", v, true)} inputMode="decimal" />
+                  <Campo label="Caixa: peso bruto (kg)" value={String(fichaDoForm.caixaPesoBrutoKg ?? "")} onChange={(v) => alterarFicha("caixaPesoBrutoKg", v, true)} inputMode="decimal" />
+                  <Campo label="Unidade: comp. (cm)" value={String(fichaDoForm.unidadeComprimentoCm ?? "")} onChange={(v) => alterarFicha("unidadeComprimentoCm", v, true)} inputMode="decimal" />
+                  <Campo label="Unidade: larg. (cm)" value={String(fichaDoForm.unidadeLarguraCm ?? "")} onChange={(v) => alterarFicha("unidadeLarguraCm", v, true)} inputMode="decimal" />
+                  <Campo label="Unidade: alt. (cm)" value={String(fichaDoForm.unidadeAlturaCm ?? "")} onChange={(v) => alterarFicha("unidadeAlturaCm", v, true)} inputMode="decimal" />
+                  <Campo label="Unidade: peso bruto (kg)" value={String(fichaDoForm.unidadePesoBrutoKg ?? "")} onChange={(v) => alterarFicha("unidadePesoBrutoKg", v, true)} inputMode="decimal" />
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold">Formação do pallet</legend>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Campo label="Base (caixas)" value={String(fichaDoForm.palletBaseCaixas ?? "")} onChange={(v) => alterarFicha("palletBaseCaixas", v, true)} inputMode="numeric" />
+                  <Campo label="Altura (caixas)" value={String(fichaDoForm.palletAlturaCaixas ?? "")} onChange={(v) => alterarFicha("palletAlturaCaixas", v, true)} inputMode="numeric" />
+                  <Campo label="Pallet em caixas" value={String(fichaDoForm.palletTotalCaixas ?? "")} onChange={(v) => alterarFicha("palletTotalCaixas", v, true)} inputMode="numeric" />
+                </div>
+              </fieldset>
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
                 <Button
                   variant="outline"
@@ -614,35 +581,6 @@ function CatalogoComercialPage() {
             </CardContent>
           </Card>
 
-          <Card className="h-fit bg-muted/20">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ImagePlus className="size-5 text-primary" /> Como o catálogo será usado
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm text-muted-foreground">
-              <p>
-                <strong className="text-foreground">1. Apresentação:</strong> o fornecedor cadastra
-                o produto, a coleção e as condições comerciais.
-              </p>
-              <p>
-                <strong className="text-foreground">2. Avaliação:</strong> o comprador compara a
-                oportunidade com lojas, categorias, preço, margem e tendências.
-              </p>
-              <p>
-                <strong className="text-foreground">3. Decisão:</strong> o Atlas pode sugerir teste,
-                negociação ou inclusão no mix, sempre com confirmação humana.
-              </p>
-              <p>
-                <strong className="text-foreground">4. Aprendizado:</strong> o resultado da compra
-                ou teste retorna para melhorar as próximas recomendações.
-              </p>
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
-                As imagens são armazenadas inicialmente como URL. O upload gerenciado será uma etapa
-                posterior, após validarmos o fluxo comercial.
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         {false && <Card className="border-primary/20 shadow-sm">
@@ -835,7 +773,7 @@ function CatalogoComercialPage() {
                             {item.descricao}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {[item.marca, item.categoria, item.colecao]
+                            {[ficha.departamento, ficha.secao, ficha.grupo, ficha.subgrupo]
                               .filter(Boolean)
                               .join(" · ") || "Sem classificação informada"}
                           </p>
@@ -850,9 +788,7 @@ function CatalogoComercialPage() {
                         <span>
                           Atualizado: {new Date(item.atualizadoEm).toLocaleDateString("pt-BR")}
                         </span>
-                        <span>
-                          {item.prazoEntregaDias ? `${item.prazoEntregaDias} dias` : "Prazo —"}
-                        </span>
+                        <span>{String(ficha.sistematicaAbastecimento || "Sistemática —")}</span>
                       </div>
                       <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">
                         {item.fichaTecnica || "Sem ficha técnica informada."}
@@ -933,11 +869,11 @@ function CatalogoComercialPage() {
                 <div>
                   <h3 className="mb-2 text-sm font-semibold">Ficha técnica importada</h3>
                   {Object.entries(fichaImportada(detalhes)).filter(
-                    ([, valor]) => valor !== null && valor !== "",
+                    ([campo, valor]) => campo !== "mercadologico" && valor !== null && valor !== "",
                   ).length ? (
                     <div className="grid gap-2 sm:grid-cols-2">
                       {Object.entries(fichaImportada(detalhes))
-                        .filter(([, valor]) => valor !== null && valor !== "")
+                        .filter(([campo, valor]) => campo !== "mercadologico" && valor !== null && valor !== "")
                         .map(([campo, valor]) => (
                           <div key={campo} className="rounded-lg bg-muted/50 p-2 text-sm">
                             <span className="text-xs text-muted-foreground">
@@ -992,6 +928,36 @@ function Campo({
         placeholder={placeholder}
         inputMode={inputMode}
       />
+    </div>
+  );
+}
+
+function CampoSelecao({
+  label,
+  value,
+  onChange,
+  opcoes,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  opcoes: string[];
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+      >
+        <option value="">Selecione</option>
+        {opcoes.map((opcao) => (
+          <option key={opcao} value={opcao}>
+            {opcao}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

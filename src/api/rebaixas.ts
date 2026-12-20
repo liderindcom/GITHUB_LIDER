@@ -5,6 +5,7 @@ import { db } from "../server/db";
 import {
   codigoFornecedorEfetivo,
   exigirInterno,
+  exigirInternoRole,
   exigirSessaoFornecedor,
   lerSessaoPortal,
 } from "../server/sessao-portal";
@@ -114,7 +115,7 @@ const ensureSolicitacoesRebaixa = createServerOnlyFn(() => {
       lojas TEXT NOT NULL, itens TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'em análise',
       criadoEm TEXT NOT NULL, enviadoEm TEXT,
       tipo TEXT NOT NULL DEFAULT 'rebaixa', compradorCodigo TEXT,
-      compradorNome TEXT, destinatarios TEXT
+      compradorNome TEXT, destinatarios TEXT, comprovanteEnvio TEXT
     );
     CREATE TABLE IF NOT EXISTS rebaixa_segmento_emails (
       segmento TEXT PRIMARY KEY, email TEXT NOT NULL, atualizadoEm TEXT NOT NULL
@@ -147,6 +148,7 @@ const ensureSolicitacoesRebaixa = createServerOnlyFn(() => {
     ["compradorCodigo", "TEXT"],
     ["compradorNome", "TEXT"],
     ["destinatarios", "TEXT"],
+    ["comprovanteEnvio", "TEXT"],
   ] as const) {
     try {
       db.exec(`ALTER TABLE rebaixa_solicitacoes ADD COLUMN ${coluna} ${definicao}`);
@@ -292,7 +294,7 @@ export const criarTransportadorComunicacao = createServerOnlyFn(async () => {
 export const fetchRebaixaSegmentosEmail = createServerFn({
   method: "GET",
 }).handler(async () => {
-  exigirInterno();
+  exigirInternoRole("admin");
   ensureSolicitacoesRebaixa();
   return db
     .prepare("SELECT segmento, email, atualizadoEm FROM rebaixa_segmento_emails ORDER BY segmento")
@@ -302,7 +304,7 @@ export const fetchRebaixaSegmentosEmail = createServerFn({
 export const saveRebaixaSegmentoEmail = createServerFn({ method: "POST" })
   .validator((data: { segmento: string; email: string }) => data)
   .handler(async ({ data }) => {
-    exigirInterno();
+    exigirInternoRole("admin");
     const segmento = String(data.segmento ?? "")
       .trim()
       .toUpperCase();
@@ -321,7 +323,7 @@ export const saveRebaixaSegmentoEmail = createServerFn({ method: "POST" })
 export const fetchRebaixaDestinatarios = createServerFn({
   method: "GET",
 }).handler(async () => {
-  exigirInterno();
+  exigirInternoRole("admin");
   ensureSolicitacoesRebaixa();
   return {
     destinatarios: db
@@ -357,7 +359,7 @@ export const saveRebaixaDestinatario = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(async ({ data }) => {
-    exigirInterno();
+    exigirInternoRole("admin");
     ensureSolicitacoesRebaixa();
     const compradorCodigo = String(data.compradorCodigo ?? "").trim();
     const compradorNome = String(data.compradorNome ?? "").trim();

@@ -1946,3 +1946,7 @@ export const refreshSupplierDataImmediately = createServerFn({ method: "POST" })
       message: "Atualização RMS iniciada em segundo plano. Acompanhe o status da carga.",
     };
   });
+
+export const updateUsuarioInternoRole = createServerFn({ method: "POST" });
+  
+

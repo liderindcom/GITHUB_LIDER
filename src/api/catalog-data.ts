@@ -3,6 +3,7 @@ import { soDigitos } from "@/lib/fornecedor-codigo";
 import { sqlLojasForaPortal } from "@/lib/lojas-excluidas-portal";
 import { cortePedidosIso, mesFechadoIso } from "@/lib/pedidos-janela";
 import { JANELA_SKU_DIA_DIAS } from "@/lib/vendas-graos";
+import { corteVencimentoFinanceiroIso } from "@/lib/financeiro-vencimento";
 import { classificarCurvaAbcd, classificarCurvaTopStar } from "@/lib/classe-abcd";
 import {
   FILTRO_VAZIO,
@@ -271,7 +272,43 @@ export const fetchPerdas = createServerFn({ method: "GET" })
           AND d.data >= ?
           AND d.lojaId NOT IN (${sqlLojasForaPortal})`,
     );
-    return stmt.all(fornecedorCodigo, inicioJanelaIso) as PerdaDB[];
+    const perdas520 = stmt.all(fornecedorCodigo, inicioJanelaIso) as PerdaDB[];
+    const temDevolucoes =
+      tabelaExiste("devolucoes_fornecedor_rms_canonicas") &&
+      tabelaExiste("devolucoes_fornecedor_rms_controle") &&
+      Boolean(
+        db
+          .prepare("SELECT 1 FROM devolucoes_fornecedor_rms_controle WHERE chave = ? LIMIT 1")
+          .get("ativo"),
+      );
+    const devolucoes = temDevolucoes
+      ? (db
+          .prepare(
+            `SELECT d.*, d.fornecedorCodigo AS "fornecedorCodigo", d.lojaId AS "lojaId",
+                    d.lojaNome AS "lojaNome", d.numeroNota AS "numeroNota", d.serie AS "serie",
+                    d.sku AS "sku", d.produtoDescricao AS "produtoDescricao",
+                    d.quantidade AS "quantidade", d.valorUnitario AS "valorUnitario",
+                    d.valorTotal AS "valorTotal", d.data AS "data", d.ocorrencias AS "ocorrencias"
+               FROM devolucoes_fornecedor_rms_canonicas d
+               JOIN devolucoes_fornecedor_rms_controle c
+                 ON c.chave = 'ativo' AND c.loteCarga = d.loteCarga
+              WHERE d.fornecedorCodigo = ? AND d.data >= ?
+                AND d.lojaId NOT IN (${sqlLojasForaPortal})`,
+          )
+          .all(fornecedorCodigo, inicioJanelaIso) as PerdaDB[])
+      : [];
+    return [
+      ...perdas520.map((linha) => ({
+        ...linha,
+        agendaRms: "520" as const,
+        origem: "Avaria física · Agenda 520" as const,
+      })),
+      ...devolucoes.map((linha) => ({
+        ...linha,
+        agendaRms: "8" as const,
+        origem: "Devolução ao fornecedor · Agenda 8" as const,
+      })),
+    ];
   });
 
 export const fetchEstoque = createServerFn({ method: "GET" })
@@ -320,8 +357,7 @@ export const fetchContasReceber = createServerFn({ method: "GET" })
   .handler(async ({ data: codigoPedido }) => {
     const fornecedorCodigo = codigoFornecedorEfetivo(codigoPedido);
     if (!tabelaExiste("contas_receber")) return [] as ContaReceberDB[];
-    const hoje = new Date();
-    const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const vencimentoMinimo = corteVencimentoFinanceiroIso();
     const agendaRmsSql = colunaExiste("contas_receber", "agendaRms") ? "agendaRms" : "NULL";
     const rows = db
       .prepare(
@@ -331,9 +367,10 @@ export const fetchContasReceber = createServerFn({ method: "GET" })
          FROM contas_receber
          WHERE fornecedorCodigo = ?
            AND status <> 'Descontado'
+           AND vencimento >= ?
          ORDER BY vencimento ASC, id DESC`,
       )
-      .all(fornecedorCodigo) as Array<{
+      .all(fornecedorCodigo, vencimentoMinimo) as Array<{
       id: string;
       documento: string;
       tipo: string;
@@ -380,6 +417,7 @@ export const fetchFaturas = createServerFn({ method: "GET" })
   .handler(async ({ data: codigoPedido }) => {
     const fornecedorCodigo = codigoFornecedorEfetivo(codigoPedido);
     if (!tabelaExiste("notas_fiscais")) return [] as FaturaDB[];
+    const vencimentoMinimo = corteVencimentoFinanceiroIso();
     const rows = db
       .prepare(
         `SELECT id, numeroNota, serie, chaveNfe, emissao, recebimento, dataPagamento,
@@ -388,9 +426,11 @@ export const fetchFaturas = createServerFn({ method: "GET" })
          FROM notas_fiscais
          WHERE fornecedorCodigo = ?
            AND lojaId NOT IN (${sqlLojasForaPortal})
+           AND status NOT IN ('Pago', 'Cancelado')
+           AND dataPagamento >= ?
          ORDER BY emissao DESC, numeroNota DESC`,
       )
-      .all(fornecedorCodigo) as Array<{
+      .all(fornecedorCodigo, vencimentoMinimo) as Array<{
       id: string;
       numeroNota: string;
       serie: string | null;

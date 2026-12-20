@@ -16,7 +16,7 @@ export const vazio: Formulario = {
   imagemUrl: "",
   fichaTecnica: "",
   variacoesJson: "",
-  dadosFichaLiderJson: null,
+  dadosFichaLiderJson: JSON.stringify({ regraValidadePct: 50 }),
   precoSugerido: null,
   precoValidadeInicio: "",
   precoValidadeFim: "",
@@ -46,6 +46,13 @@ export const ROTULOS_STATUS: Record<CatalogoStatus, string> = {
 };
 
 export const ROTULOS_FICHA: Record<string, string> = {
+  mercadologico: "Mercadológico",
+  departamento: "Departamento",
+  secao: "Seção",
+  grupo: "Grupo",
+  subgrupo: "Subgrupo",
+  sistematicaAbastecimento: "Sistemática de abastecimento",
+  regraValidadePct: "Regra de validade mínima (%)",
   codigoInterno: "Código interno",
   descricao: "Descrição do produto",
   embalagemQuantidade: "Quantidade por caixa",
@@ -75,19 +82,26 @@ export const ROTULOS_FICHA: Record<string, string> = {
 };
 
 export const ALIASES_FICHA_LIDER: Record<string, string[]> = {
-  codigoInterno: ["cod interno", "referencia", "codigo produto", "codigo"],
+  mercadologico: ["mercadologico", "classificacao mercadologica"],
+  departamento: ["departamento"],
+  secao: ["secao"],
+  grupo: ["grupo"],
+  subgrupo: ["subgrupo"],
+  sistematicaAbastecimento: ["sistematica de abastecimento", "sistematica", "abastecimento"],
+  regraValidadePct: ["regra validade", "regra validade minima", "regra percentual", "regra %"],
+  codigoInterno: ["cod interno", "referencia", "codigo produto", "codigo", "referencia codigo do produto para o fornecedor"],
   descricao: ["descricao do produto", "descricao", "produto", "nome"],
   embalagemQuantidade: ["embl qtde na cx", "quantidade na caixa", "multiplo de compra"],
   custoFornecedor: ["custo do fornecedor", "custo", "preco fornecedor"],
-  condicaoFaturamento: ["condicao de entrega", "faturamento"],
+  condicaoFaturamento: ["condicao de entrega", "faturamento", "na nf fatura como caixa unidade ou kg danfe nf"],
   ipiPct: ["ipi", "ipi percentual"],
-  prazoEntregaDias: ["prazo de entrega", "prazo de entrega dias", "prazo"],
-  freteTipo: ["frete", "tipo frete"],
+  prazoEntregaDias: ["prazo de entrega", "prazo de entrega dias", "prazo entrega em dias", "prazo"],
+  freteTipo: ["frete", "tipo frete", "frete cif ou fob"],
   ean13: ["ean13", "ean 13", "codigo de barras"],
   dun14: ["dun14", "dun 14"],
-  controlaValidade: ["controla validade", "controle validade"],
+  controlaValidade: ["controla validade", "controle validade", "controla validade sim ou nao"],
   validadeDias: ["validade em dias", "validade dias"],
-  diasValidadeMinima: ["dias validade minima", "validade minima recebimento"],
+  diasValidadeMinima: ["dias validade minima", "dias de validade minima para recebimento", "validade minima recebimento"],
   ncm: ["ncm"],
   cest: ["cest"],
   caixaComprimentoCm: ["caixa comp", "caixa comprimento", "comp caixa"],
@@ -104,6 +118,7 @@ export const ALIASES_FICHA_LIDER: Record<string, string[]> = {
 };
 
 export const CAMPOS_NUMERICOS_FICHA = new Set([
+  "regraValidadePct",
   "embalagemQuantidade",
   "custoFornecedor",
   "ipiPct",

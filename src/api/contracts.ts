@@ -111,6 +111,8 @@ export type PerdaDB = {
   valorTotal: number;
   data: string;
   ocorrencias: number;
+  agendaRms?: "520" | "8";
+  origem?: "Avaria física · Agenda 520" | "Devolução ao fornecedor · Agenda 8";
 };
 export type VendaDB = {
   id?: number;
@@ -362,6 +364,7 @@ export type NfePendenteDB = {
   destTipo: string;
   situacao: string;
   situacaoDescricao: string;
+  emissao?: string | null;
   agendaRms: string;
   agendaPrevisao?: string | null;
   status: string;

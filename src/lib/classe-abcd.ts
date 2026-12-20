@@ -2,10 +2,17 @@
 
 export type ClasseAbcd = "A" | "B" | "C" | "D";
 
-export const classeAbcdAcumulado = (pctAnterior: number): ClasseAbcd => {
-  if (pctAnterior < 50) return "A";
-  if (pctAnterior < 80) return "B";
-  if (pctAnterior < 98) return "C";
+export type LimitesCurvaAbcd = { a: number; b: number; c: number };
+
+export const LIMITES_CURVA_ABCD_PADRAO: LimitesCurvaAbcd = { a: 50, b: 80, c: 98 };
+
+export const classeAbcdAcumulado = (
+  pctAnterior: number,
+  limites: LimitesCurvaAbcd = LIMITES_CURVA_ABCD_PADRAO,
+): ClasseAbcd => {
+  if (pctAnterior < limites.a) return "A";
+  if (pctAnterior < limites.b) return "B";
+  if (pctAnterior < limites.c) return "C";
   return "D";
 };
 
@@ -35,6 +42,7 @@ function classificarDimensao(
   itens: ItemCurvaAbcd[],
   chaveGrupo: (item: ItemCurvaAbcd) => string,
   valorItem: (item: ItemCurvaAbcd) => number,
+  limites: LimitesCurvaAbcd,
 ): Map<string, ClasseAbcd> {
   const classes = new Map<string, ClasseAbcd>();
   const porGrupo = new Map<string, ItemCurvaAbcd[]>();
@@ -53,7 +61,7 @@ function classificarDimensao(
     let acumulado = 0;
     for (const item of ordenados) {
       const pct = total > 0 ? (acumulado / total) * 100 : 100;
-      classes.set(item.sku, classeAbcdAcumulado(pct));
+      classes.set(item.sku, classeAbcdAcumulado(pct, limites));
       acumulado += valorItem(item);
     }
   }
@@ -77,19 +85,26 @@ function combinarClasses(
   return saida;
 }
 
-export function classificarCurvaAbcd(itens: ItemCurvaAbcd[]): Map<string, ResultadoCurvaAbcd> {
-  const classeValor = classificarDimensao(itens, (item) => item.grupo, (item) => item.valor);
-  const classeVolume = classificarDimensao(itens, (item) => item.grupo, (item) => item.volume);
+export function classificarCurvaAbcd(
+  itens: ItemCurvaAbcd[],
+  limites = LIMITES_CURVA_ABCD_PADRAO,
+): Map<string, ResultadoCurvaAbcd> {
+  const classeValor = classificarDimensao(itens, (item) => item.grupo, (item) => item.valor, limites);
+  const classeVolume = classificarDimensao(itens, (item) => item.grupo, (item) => item.volume, limites);
   return combinarClasses(classeValor, classeVolume);
 }
 
 /** Top Star: valor por subgrupo e quantidade consolidada no grupo. */
-export function classificarCurvaTopStar(itens: ItemCurvaAbcd[]): Map<string, ResultadoCurvaAbcd> {
-  const classeValor = classificarDimensao(itens, (item) => item.grupo, (item) => item.valor);
+export function classificarCurvaTopStar(
+  itens: ItemCurvaAbcd[],
+  limites = LIMITES_CURVA_ABCD_PADRAO,
+): Map<string, ResultadoCurvaAbcd> {
+  const classeValor = classificarDimensao(itens, (item) => item.grupo, (item) => item.valor, limites);
   const classeVolume = classificarDimensao(
     itens,
     (item) => item.grupoQuantidade ?? item.grupo,
     (item) => item.volume,
+    limites,
   );
   return combinarClasses(classeValor, classeVolume);
 }

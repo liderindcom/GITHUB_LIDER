@@ -45,6 +45,16 @@ type ResumoLoja = {
   skusMaximosDia: number;
 };
 
+const CHAVE_RECUPERACAO_VERSAO = "portal:vendas-loja:recuperacao-versao";
+
+function recuperarVersaoUmaVez() {
+  if (typeof window === "undefined") return false;
+  if (window.sessionStorage.getItem(CHAVE_RECUPERACAO_VERSAO) === "1") return false;
+  window.sessionStorage.setItem(CHAVE_RECUPERACAO_VERSAO, "1");
+  window.location.reload();
+  return true;
+}
+
 function eixoValor(valor: number) {
   if (Math.abs(valor) >= 1_000_000)
     return `${(valor / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
@@ -80,10 +90,14 @@ function VendasPorLojaPage() {
       },
     })
       .then((resultado) => {
-        if (ativo) setDados(resultado);
+        if (ativo) {
+          window.sessionStorage.removeItem(CHAVE_RECUPERACAO_VERSAO);
+          setDados(resultado);
+        }
       })
       .catch((err) => {
         console.error("Erro ao carregar detalhe de vendas por loja:", err);
+        if (recuperarVersaoUmaVez()) return;
         if (ativo) setDados({ inicio: null, fim: null, dias, linhas: [], itens: [] });
       });
     return () => {
@@ -113,10 +127,14 @@ function VendasPorLojaPage() {
       },
     })
       .then((resultado) => {
-        if (ativo) setItensLoja(resultado.itens);
+        if (ativo) {
+          window.sessionStorage.removeItem(CHAVE_RECUPERACAO_VERSAO);
+          setItensLoja(resultado.itens);
+        }
       })
       .catch((err) => {
         console.error("Erro ao carregar itens vendidos por loja:", err);
+        if (recuperarVersaoUmaVez()) return;
         if (ativo) setItensLoja([]);
       })
       .finally(() => {

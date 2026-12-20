@@ -23,14 +23,14 @@ import {
 } from "@/components/ui/table";
 import { usePortal } from "@/context/portal-context";
 import { brl, dataBR, percentual } from "@/lib/format";
+import { vencimentoFinanceiroVisivel } from "@/lib/financeiro-vencimento";
 import {
   TAXA_ANTECIPACAO_MENSAL,
   calcularDescontoAntecipacao,
-  faturasDoFornecedor,
   nomeLoja,
   rotuloModeloEntrega,
 } from "@/lib/mock-data";
-import { fetchContasReceber, type ContaReceberDB } from "@/api";
+import { fetchContasReceber, fetchFaturas, type ContaReceberDB, type FaturaDB } from "@/api";
 
 export const Route = createFileRoute("/_portal/financeiro")({
   head: () => ({
@@ -57,18 +57,31 @@ const hoje = new Date();
 function FinanceiroPage() {
   const { registrarAntecipacao, antecipacoes, fornecedor, dadosFornecedorVersao } = usePortal();
   const [contasReceber, setContasReceber] = useState<ContaReceberDB[]>([]);
+  const [titulos, setTitulos] = useState<FaturaDB[]>([]);
 
   useEffect(() => {
-    fetchContasReceber({ data: fornecedor.codigo }).then(setContasReceber).catch(() => setContasReceber([]));
+    let ativo = true;
+    Promise.all([
+      fetchContasReceber({ data: fornecedor.codigo }),
+      fetchFaturas({ data: fornecedor.codigo }),
+    ]).then(([contas, faturas]) => {
+      if (ativo) { setContasReceber(contas); setTitulos(faturas); }
+    }).catch((erro) => {
+      console.error("Erro ao carregar financeiro:", erro);
+      if (ativo) { setContasReceber([]); setTitulos([]); }
+    });
+    return () => { ativo = false; };
   }, [fornecedor.codigo, dadosFornecedorVersao]);
   const cadastro = fornecedor.cadastroFinanceiro;
 
-  const titulos = useMemo(
-    () => faturasDoFornecedor(fornecedor.codigo),
-    [fornecedor.codigo, dadosFornecedorVersao],
-  );
   const titulosEmAberto = useMemo(
-    () => titulos.filter((f) => f.status !== "Pago" && f.status !== "Cancelado"),
+    () =>
+      titulos.filter(
+        (f) =>
+          f.status !== "Pago" &&
+          f.status !== "Cancelado" &&
+          vencimentoFinanceiroVisivel(f.dataPagamento),
+      ),
     [titulos],
   );
   const aVencer = useMemo(

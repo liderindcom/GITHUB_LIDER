@@ -33,6 +33,7 @@ import { Route as PortalContasReceberRouteImport } from './routes/_portal.contas
 import { Route as PortalControlePromotoresRouteImport } from './routes/_portal.controle-promotores'
 import { Route as PortalCorrigirSenhaRouteImport } from './routes/_portal.corrigir-senha'
 import { Route as PortalDashboardRouteImport } from './routes/_portal.dashboard'
+import { Route as PortalDashboardCorporativoRouteImport } from './routes/_portal.dashboard-corporativo'
 import { Route as PortalEstoqueRouteImport } from './routes/_portal.estoque'
 import { Route as PortalFinanceiroRouteImport } from './routes/_portal.financeiro'
 import { Route as PortalIndicadoresFornecedoresRouteImport } from './routes/_portal.indicadores-fornecedores'
@@ -41,6 +42,7 @@ import { Route as PortalItensRouteImport } from './routes/_portal.itens'
 import { Route as PortalLogisticaRouteImport } from './routes/_portal.logistica'
 import { Route as PortalMovimentacoesRouteImport } from './routes/_portal.movimentacoes'
 import { Route as PortalOfertasRebaixasRouteImport } from './routes/_portal.ofertas-rebaixas'
+import { Route as PortalPainelAtendimentoRouteImport } from './routes/_portal.painel-atendimento'
 import { Route as PortalPedidosRouteImport } from './routes/_portal.pedidos'
 import { Route as PortalPerdasRouteImport } from './routes/_portal.perdas'
 import { Route as PortalPrecoSistemaRouteImport } from './routes/_portal.preco-sistema'
@@ -60,8 +62,12 @@ import { Route as ApiAtlasArquivoBRouteImport } from './routes/api/atlas/arquivo
 import { Route as ApiAtlasCarteiraRouteImport } from './routes/api/atlas/carteira'
 import { Route as ApiAtlasCompraRouteImport } from './routes/api/atlas/compra'
 import { Route as ApiAtlasCompradoresRouteImport } from './routes/api/atlas/compradores'
+import { Route as ApiAtlasCurvaAbcdRouteImport } from './routes/api/atlas/curva-abcd'
+import { Route as ApiAtlasDashboardCorporativoRouteImport } from './routes/api/atlas/dashboard-corporativo'
+import { Route as ApiAtlasEstoqueQualidadeRouteImport } from './routes/api/atlas/estoque-qualidade'
 import { Route as ApiAtlasFillRateRouteImport } from './routes/api/atlas/fill-rate'
 import { Route as ApiAtlasFornecedoresRouteImport } from './routes/api/atlas/fornecedores'
+import { Route as ApiAtlasPainelAtendimentoRouteImport } from './routes/api/atlas/painel-atendimento'
 import { Route as ApiCerberusCatalogoImportRouteImport } from './routes/api/cerberus/catalogo-import'
 import { Route as ApiCerberusUploadRouteImport } from './routes/api/cerberus/upload'
 import { Route as ApiAtlasFillRateSummaryRouteImport } from './routes/api/atlas/fill-rate/summary'
@@ -190,6 +196,12 @@ const PortalDashboardRoute = PortalDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => PortalRoute,
 } as any)
+const PortalDashboardCorporativoRoute =
+  PortalDashboardCorporativoRouteImport.update({
+    id: '/dashboard-corporativo',
+    path: '/dashboard-corporativo',
+    getParentRoute: () => PortalRoute,
+  } as any)
 const PortalEstoqueRoute = PortalEstoqueRouteImport.update({
   id: '/estoque',
   path: '/estoque',
@@ -229,6 +241,11 @@ const PortalMovimentacoesRoute = PortalMovimentacoesRouteImport.update({
 const PortalOfertasRebaixasRoute = PortalOfertasRebaixasRouteImport.update({
   id: '/ofertas-rebaixas',
   path: '/ofertas-rebaixas',
+  getParentRoute: () => PortalRoute,
+} as any)
+const PortalPainelAtendimentoRoute = PortalPainelAtendimentoRouteImport.update({
+  id: '/painel-atendimento',
+  path: '/painel-atendimento',
   getParentRoute: () => PortalRoute,
 } as any)
 const PortalPedidosRoute = PortalPedidosRouteImport.update({
@@ -327,6 +344,23 @@ const ApiAtlasCompradoresRoute = ApiAtlasCompradoresRouteImport.update({
   path: '/api/atlas/compradores',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAtlasCurvaAbcdRoute = ApiAtlasCurvaAbcdRouteImport.update({
+  id: '/api/atlas/curva-abcd',
+  path: '/api/atlas/curva-abcd',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAtlasDashboardCorporativoRoute =
+  ApiAtlasDashboardCorporativoRouteImport.update({
+    id: '/api/atlas/dashboard-corporativo',
+    path: '/api/atlas/dashboard-corporativo',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAtlasEstoqueQualidadeRoute =
+  ApiAtlasEstoqueQualidadeRouteImport.update({
+    id: '/api/atlas/estoque-qualidade',
+    path: '/api/atlas/estoque-qualidade',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAtlasFillRateRoute = ApiAtlasFillRateRouteImport.update({
   id: '/api/atlas/fill-rate',
   path: '/api/atlas/fill-rate',
@@ -337,6 +371,12 @@ const ApiAtlasFornecedoresRoute = ApiAtlasFornecedoresRouteImport.update({
   path: '/api/atlas/fornecedores',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAtlasPainelAtendimentoRoute =
+  ApiAtlasPainelAtendimentoRouteImport.update({
+    id: '/api/atlas/painel-atendimento',
+    path: '/api/atlas/painel-atendimento',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiCerberusCatalogoImportRoute =
   ApiCerberusCatalogoImportRouteImport.update({
     id: '/api/cerberus/catalogo-import',
@@ -395,6 +435,7 @@ export interface FileRoutesByFullPath {
   '/controle-promotores': typeof PortalControlePromotoresRoute
   '/corrigir-senha': typeof PortalCorrigirSenhaRoute
   '/dashboard': typeof PortalDashboardRoute
+  '/dashboard-corporativo': typeof PortalDashboardCorporativoRoute
   '/estoque': typeof PortalEstoqueRoute
   '/financeiro': typeof PortalFinanceiroRoute
   '/indicadores-fornecedores': typeof PortalIndicadoresFornecedoresRoute
@@ -403,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/logistica': typeof PortalLogisticaRoute
   '/movimentacoes': typeof PortalMovimentacoesRoute
   '/ofertas-rebaixas': typeof PortalOfertasRebaixasRoute
+  '/painel-atendimento': typeof PortalPainelAtendimentoRoute
   '/pedidos': typeof PortalPedidosRoute
   '/perdas': typeof PortalPerdasRoute
   '/preco-sistema': typeof PortalPrecoSistemaRoute
@@ -422,8 +464,12 @@ export interface FileRoutesByFullPath {
   '/api/atlas/carteira': typeof ApiAtlasCarteiraRoute
   '/api/atlas/compra': typeof ApiAtlasCompraRoute
   '/api/atlas/compradores': typeof ApiAtlasCompradoresRoute
+  '/api/atlas/curva-abcd': typeof ApiAtlasCurvaAbcdRoute
+  '/api/atlas/dashboard-corporativo': typeof ApiAtlasDashboardCorporativoRoute
+  '/api/atlas/estoque-qualidade': typeof ApiAtlasEstoqueQualidadeRoute
   '/api/atlas/fill-rate': typeof ApiAtlasFillRateRouteWithChildren
   '/api/atlas/fornecedores': typeof ApiAtlasFornecedoresRoute
+  '/api/atlas/painel-atendimento': typeof ApiAtlasPainelAtendimentoRoute
   '/api/cerberus/catalogo-import': typeof ApiCerberusCatalogoImportRoute
   '/api/cerberus/upload': typeof ApiCerberusUploadRoute
   '/api/atlas/fill-rate/summary': typeof ApiAtlasFillRateSummaryRoute
@@ -455,6 +501,7 @@ export interface FileRoutesByTo {
   '/controle-promotores': typeof PortalControlePromotoresRoute
   '/corrigir-senha': typeof PortalCorrigirSenhaRoute
   '/dashboard': typeof PortalDashboardRoute
+  '/dashboard-corporativo': typeof PortalDashboardCorporativoRoute
   '/estoque': typeof PortalEstoqueRoute
   '/financeiro': typeof PortalFinanceiroRoute
   '/indicadores-fornecedores': typeof PortalIndicadoresFornecedoresRoute
@@ -463,6 +510,7 @@ export interface FileRoutesByTo {
   '/logistica': typeof PortalLogisticaRoute
   '/movimentacoes': typeof PortalMovimentacoesRoute
   '/ofertas-rebaixas': typeof PortalOfertasRebaixasRoute
+  '/painel-atendimento': typeof PortalPainelAtendimentoRoute
   '/pedidos': typeof PortalPedidosRoute
   '/perdas': typeof PortalPerdasRoute
   '/preco-sistema': typeof PortalPrecoSistemaRoute
@@ -482,8 +530,12 @@ export interface FileRoutesByTo {
   '/api/atlas/carteira': typeof ApiAtlasCarteiraRoute
   '/api/atlas/compra': typeof ApiAtlasCompraRoute
   '/api/atlas/compradores': typeof ApiAtlasCompradoresRoute
+  '/api/atlas/curva-abcd': typeof ApiAtlasCurvaAbcdRoute
+  '/api/atlas/dashboard-corporativo': typeof ApiAtlasDashboardCorporativoRoute
+  '/api/atlas/estoque-qualidade': typeof ApiAtlasEstoqueQualidadeRoute
   '/api/atlas/fill-rate': typeof ApiAtlasFillRateRouteWithChildren
   '/api/atlas/fornecedores': typeof ApiAtlasFornecedoresRoute
+  '/api/atlas/painel-atendimento': typeof ApiAtlasPainelAtendimentoRoute
   '/api/cerberus/catalogo-import': typeof ApiCerberusCatalogoImportRoute
   '/api/cerberus/upload': typeof ApiCerberusUploadRoute
   '/api/atlas/fill-rate/summary': typeof ApiAtlasFillRateSummaryRoute
@@ -517,6 +569,7 @@ export interface FileRoutesById {
   '/_portal/controle-promotores': typeof PortalControlePromotoresRoute
   '/_portal/corrigir-senha': typeof PortalCorrigirSenhaRoute
   '/_portal/dashboard': typeof PortalDashboardRoute
+  '/_portal/dashboard-corporativo': typeof PortalDashboardCorporativoRoute
   '/_portal/estoque': typeof PortalEstoqueRoute
   '/_portal/financeiro': typeof PortalFinanceiroRoute
   '/_portal/indicadores-fornecedores': typeof PortalIndicadoresFornecedoresRoute
@@ -525,6 +578,7 @@ export interface FileRoutesById {
   '/_portal/logistica': typeof PortalLogisticaRoute
   '/_portal/movimentacoes': typeof PortalMovimentacoesRoute
   '/_portal/ofertas-rebaixas': typeof PortalOfertasRebaixasRoute
+  '/_portal/painel-atendimento': typeof PortalPainelAtendimentoRoute
   '/_portal/pedidos': typeof PortalPedidosRoute
   '/_portal/perdas': typeof PortalPerdasRoute
   '/_portal/preco-sistema': typeof PortalPrecoSistemaRoute
@@ -544,8 +598,12 @@ export interface FileRoutesById {
   '/api/atlas/carteira': typeof ApiAtlasCarteiraRoute
   '/api/atlas/compra': typeof ApiAtlasCompraRoute
   '/api/atlas/compradores': typeof ApiAtlasCompradoresRoute
+  '/api/atlas/curva-abcd': typeof ApiAtlasCurvaAbcdRoute
+  '/api/atlas/dashboard-corporativo': typeof ApiAtlasDashboardCorporativoRoute
+  '/api/atlas/estoque-qualidade': typeof ApiAtlasEstoqueQualidadeRoute
   '/api/atlas/fill-rate': typeof ApiAtlasFillRateRouteWithChildren
   '/api/atlas/fornecedores': typeof ApiAtlasFornecedoresRoute
+  '/api/atlas/painel-atendimento': typeof ApiAtlasPainelAtendimentoRoute
   '/api/cerberus/catalogo-import': typeof ApiCerberusCatalogoImportRoute
   '/api/cerberus/upload': typeof ApiCerberusUploadRoute
   '/api/atlas/fill-rate/summary': typeof ApiAtlasFillRateSummaryRoute
@@ -579,6 +637,7 @@ export interface FileRouteTypes {
     | '/controle-promotores'
     | '/corrigir-senha'
     | '/dashboard'
+    | '/dashboard-corporativo'
     | '/estoque'
     | '/financeiro'
     | '/indicadores-fornecedores'
@@ -587,6 +646,7 @@ export interface FileRouteTypes {
     | '/logistica'
     | '/movimentacoes'
     | '/ofertas-rebaixas'
+    | '/painel-atendimento'
     | '/pedidos'
     | '/perdas'
     | '/preco-sistema'
@@ -606,8 +666,12 @@ export interface FileRouteTypes {
     | '/api/atlas/carteira'
     | '/api/atlas/compra'
     | '/api/atlas/compradores'
+    | '/api/atlas/curva-abcd'
+    | '/api/atlas/dashboard-corporativo'
+    | '/api/atlas/estoque-qualidade'
     | '/api/atlas/fill-rate'
     | '/api/atlas/fornecedores'
+    | '/api/atlas/painel-atendimento'
     | '/api/cerberus/catalogo-import'
     | '/api/cerberus/upload'
     | '/api/atlas/fill-rate/summary'
@@ -639,6 +703,7 @@ export interface FileRouteTypes {
     | '/controle-promotores'
     | '/corrigir-senha'
     | '/dashboard'
+    | '/dashboard-corporativo'
     | '/estoque'
     | '/financeiro'
     | '/indicadores-fornecedores'
@@ -647,6 +712,7 @@ export interface FileRouteTypes {
     | '/logistica'
     | '/movimentacoes'
     | '/ofertas-rebaixas'
+    | '/painel-atendimento'
     | '/pedidos'
     | '/perdas'
     | '/preco-sistema'
@@ -666,8 +732,12 @@ export interface FileRouteTypes {
     | '/api/atlas/carteira'
     | '/api/atlas/compra'
     | '/api/atlas/compradores'
+    | '/api/atlas/curva-abcd'
+    | '/api/atlas/dashboard-corporativo'
+    | '/api/atlas/estoque-qualidade'
     | '/api/atlas/fill-rate'
     | '/api/atlas/fornecedores'
+    | '/api/atlas/painel-atendimento'
     | '/api/cerberus/catalogo-import'
     | '/api/cerberus/upload'
     | '/api/atlas/fill-rate/summary'
@@ -700,6 +770,7 @@ export interface FileRouteTypes {
     | '/_portal/controle-promotores'
     | '/_portal/corrigir-senha'
     | '/_portal/dashboard'
+    | '/_portal/dashboard-corporativo'
     | '/_portal/estoque'
     | '/_portal/financeiro'
     | '/_portal/indicadores-fornecedores'
@@ -708,6 +779,7 @@ export interface FileRouteTypes {
     | '/_portal/logistica'
     | '/_portal/movimentacoes'
     | '/_portal/ofertas-rebaixas'
+    | '/_portal/painel-atendimento'
     | '/_portal/pedidos'
     | '/_portal/perdas'
     | '/_portal/preco-sistema'
@@ -727,8 +799,12 @@ export interface FileRouteTypes {
     | '/api/atlas/carteira'
     | '/api/atlas/compra'
     | '/api/atlas/compradores'
+    | '/api/atlas/curva-abcd'
+    | '/api/atlas/dashboard-corporativo'
+    | '/api/atlas/estoque-qualidade'
     | '/api/atlas/fill-rate'
     | '/api/atlas/fornecedores'
+    | '/api/atlas/painel-atendimento'
     | '/api/cerberus/catalogo-import'
     | '/api/cerberus/upload'
     | '/api/atlas/fill-rate/summary'
@@ -748,8 +824,12 @@ export interface RootRouteChildren {
   ApiAtlasCarteiraRoute: typeof ApiAtlasCarteiraRoute
   ApiAtlasCompraRoute: typeof ApiAtlasCompraRoute
   ApiAtlasCompradoresRoute: typeof ApiAtlasCompradoresRoute
+  ApiAtlasCurvaAbcdRoute: typeof ApiAtlasCurvaAbcdRoute
+  ApiAtlasDashboardCorporativoRoute: typeof ApiAtlasDashboardCorporativoRoute
+  ApiAtlasEstoqueQualidadeRoute: typeof ApiAtlasEstoqueQualidadeRoute
   ApiAtlasFillRateRoute: typeof ApiAtlasFillRateRouteWithChildren
   ApiAtlasFornecedoresRoute: typeof ApiAtlasFornecedoresRoute
+  ApiAtlasPainelAtendimentoRoute: typeof ApiAtlasPainelAtendimentoRoute
   ApiCerberusCatalogoImportRoute: typeof ApiCerberusCatalogoImportRoute
   ApiCerberusUploadRoute: typeof ApiCerberusUploadRoute
   ApiAtlasFinanceiroRecebiveisRoute: typeof ApiAtlasFinanceiroRecebiveisRoute
@@ -927,6 +1007,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalDashboardRouteImport
       parentRoute: typeof PortalRoute
     }
+    '/_portal/dashboard-corporativo': {
+      id: '/_portal/dashboard-corporativo'
+      path: '/dashboard-corporativo'
+      fullPath: '/dashboard-corporativo'
+      preLoaderRoute: typeof PortalDashboardCorporativoRouteImport
+      parentRoute: typeof PortalRoute
+    }
     '/_portal/estoque': {
       id: '/_portal/estoque'
       path: '/estoque'
@@ -981,6 +1068,13 @@ declare module '@tanstack/react-router' {
       path: '/ofertas-rebaixas'
       fullPath: '/ofertas-rebaixas'
       preLoaderRoute: typeof PortalOfertasRebaixasRouteImport
+      parentRoute: typeof PortalRoute
+    }
+    '/_portal/painel-atendimento': {
+      id: '/_portal/painel-atendimento'
+      path: '/painel-atendimento'
+      fullPath: '/painel-atendimento'
+      preLoaderRoute: typeof PortalPainelAtendimentoRouteImport
       parentRoute: typeof PortalRoute
     }
     '/_portal/pedidos': {
@@ -1116,6 +1210,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAtlasCompradoresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/atlas/curva-abcd': {
+      id: '/api/atlas/curva-abcd'
+      path: '/api/atlas/curva-abcd'
+      fullPath: '/api/atlas/curva-abcd'
+      preLoaderRoute: typeof ApiAtlasCurvaAbcdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/atlas/dashboard-corporativo': {
+      id: '/api/atlas/dashboard-corporativo'
+      path: '/api/atlas/dashboard-corporativo'
+      fullPath: '/api/atlas/dashboard-corporativo'
+      preLoaderRoute: typeof ApiAtlasDashboardCorporativoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/atlas/estoque-qualidade': {
+      id: '/api/atlas/estoque-qualidade'
+      path: '/api/atlas/estoque-qualidade'
+      fullPath: '/api/atlas/estoque-qualidade'
+      preLoaderRoute: typeof ApiAtlasEstoqueQualidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/atlas/fill-rate': {
       id: '/api/atlas/fill-rate'
       path: '/api/atlas/fill-rate'
@@ -1128,6 +1243,13 @@ declare module '@tanstack/react-router' {
       path: '/api/atlas/fornecedores'
       fullPath: '/api/atlas/fornecedores'
       preLoaderRoute: typeof ApiAtlasFornecedoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/atlas/painel-atendimento': {
+      id: '/api/atlas/painel-atendimento'
+      path: '/api/atlas/painel-atendimento'
+      fullPath: '/api/atlas/painel-atendimento'
+      preLoaderRoute: typeof ApiAtlasPainelAtendimentoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cerberus/catalogo-import': {
@@ -1195,6 +1317,7 @@ interface PortalRouteChildren {
   PortalControlePromotoresRoute: typeof PortalControlePromotoresRoute
   PortalCorrigirSenhaRoute: typeof PortalCorrigirSenhaRoute
   PortalDashboardRoute: typeof PortalDashboardRoute
+  PortalDashboardCorporativoRoute: typeof PortalDashboardCorporativoRoute
   PortalEstoqueRoute: typeof PortalEstoqueRoute
   PortalFinanceiroRoute: typeof PortalFinanceiroRoute
   PortalIndicadoresFornecedoresRoute: typeof PortalIndicadoresFornecedoresRoute
@@ -1203,6 +1326,7 @@ interface PortalRouteChildren {
   PortalLogisticaRoute: typeof PortalLogisticaRoute
   PortalMovimentacoesRoute: typeof PortalMovimentacoesRoute
   PortalOfertasRebaixasRoute: typeof PortalOfertasRebaixasRoute
+  PortalPainelAtendimentoRoute: typeof PortalPainelAtendimentoRoute
   PortalPedidosRoute: typeof PortalPedidosRoute
   PortalPerdasRoute: typeof PortalPerdasRoute
   PortalPrecoSistemaRoute: typeof PortalPrecoSistemaRoute
@@ -1239,6 +1363,7 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalControlePromotoresRoute: PortalControlePromotoresRoute,
   PortalCorrigirSenhaRoute: PortalCorrigirSenhaRoute,
   PortalDashboardRoute: PortalDashboardRoute,
+  PortalDashboardCorporativoRoute: PortalDashboardCorporativoRoute,
   PortalEstoqueRoute: PortalEstoqueRoute,
   PortalFinanceiroRoute: PortalFinanceiroRoute,
   PortalIndicadoresFornecedoresRoute: PortalIndicadoresFornecedoresRoute,
@@ -1247,6 +1372,7 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalLogisticaRoute: PortalLogisticaRoute,
   PortalMovimentacoesRoute: PortalMovimentacoesRoute,
   PortalOfertasRebaixasRoute: PortalOfertasRebaixasRoute,
+  PortalPainelAtendimentoRoute: PortalPainelAtendimentoRoute,
   PortalPedidosRoute: PortalPedidosRoute,
   PortalPerdasRoute: PortalPerdasRoute,
   PortalPrecoSistemaRoute: PortalPrecoSistemaRoute,
@@ -1288,8 +1414,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAtlasCarteiraRoute: ApiAtlasCarteiraRoute,
   ApiAtlasCompraRoute: ApiAtlasCompraRoute,
   ApiAtlasCompradoresRoute: ApiAtlasCompradoresRoute,
+  ApiAtlasCurvaAbcdRoute: ApiAtlasCurvaAbcdRoute,
+  ApiAtlasDashboardCorporativoRoute: ApiAtlasDashboardCorporativoRoute,
+  ApiAtlasEstoqueQualidadeRoute: ApiAtlasEstoqueQualidadeRoute,
   ApiAtlasFillRateRoute: ApiAtlasFillRateRouteWithChildren,
   ApiAtlasFornecedoresRoute: ApiAtlasFornecedoresRoute,
+  ApiAtlasPainelAtendimentoRoute: ApiAtlasPainelAtendimentoRoute,
   ApiCerberusCatalogoImportRoute: ApiCerberusCatalogoImportRoute,
   ApiCerberusUploadRoute: ApiCerberusUploadRoute,
   ApiAtlasFinanceiroRecebiveisRoute: ApiAtlasFinanceiroRecebiveisRoute,

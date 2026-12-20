@@ -425,6 +425,8 @@ export const alterarMinhaSenhaFornecedor = createServerFn({ method: "POST" })
 export const loginUsuarioInterno = createServerFn({ method: "POST" })
   .validator((data: { username: string; senha: string }) => data)
   .handler(async ({ data }) => {
+    // A autenticação interna usa exclusivamente o hash; a senha legada em
+    // texto puro é apagada durante a migração feita por ensureUsuariosInternos.
     exigirLimite("login-interno", 5, 5 * 60_000);
     const { ensureUsuariosInternos, senhaInternaConfere } =
       await import("../server/usuarios-interno");

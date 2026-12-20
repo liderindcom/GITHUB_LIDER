@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Download,
   Search,
   Coins,
   Package,
@@ -360,7 +359,7 @@ function PrecoSistemaPage() {
       });
 
       toast.success("Proposta enviada!", {
-        description: `Lote ${response.loteId} separado por comprador/segmento em ${response.grupos?.length || 0} comunicação(ões).`,
+        description: `Lote ${response.loteId}: ${response.emailsAceitos || 0} destinatário(s) aceito(s) pelo servidor de e-mail em ${response.grupos?.length || 0} comunicação(ões).`,
       });
       limparPropostas();
       setModoEdicao(false);
@@ -376,48 +375,6 @@ function PrecoSistemaPage() {
     setLinha("todas");
     setComprador("todos");
     setBusca("");
-  };
-
-  const exportarCsv = () => {
-    const cabecalho = [
-      "SKU/Codigo",
-      "Descricao",
-      "EAN",
-      "Embalagem Compra",
-      "Tipo Embalagem",
-      "Preco Compra Unitario (Custo)",
-      "Preco Compra Embalagem",
-      "Comprador",
-      "Linha/Subgrupo",
-    ];
-
-    const linhasCsv = filtrados.map((item) => [
-      item.codigo,
-      item.descricao,
-      item.ean,
-      item.embalagemCompra,
-      item.tipoEmbalagemCompra,
-      item.cmvUnit.toFixed(2),
-      item.precoCompraEmbalagem.toFixed(2),
-      item.compradorNome,
-      item.linha,
-    ]);
-
-    const csv = [cabecalho, ...linhasCsv]
-      .map((row) => row.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-
-    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `tabela-de-precos-sistema-${fornecedor.codigo}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-
-    toast.success("Dados exportados", {
-      description: `${linhasCsv.length} itens exportados com sucesso em formato CSV.`,
-    });
   };
 
   // Group history by loteId
@@ -546,22 +503,14 @@ function PrecoSistemaPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex">
                 <Button
                   variant="outline"
                   onClick={limparFiltros}
                   disabled={modoEdicao}
-                  className="flex-1"
+                  className="w-full"
                 >
                   Limpar
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={exportarCsv}
-                  disabled={modoEdicao}
-                  className="flex items-center gap-1.5"
-                >
-                  <Download className="size-4" /> Exportar
                 </Button>
               </div>
             </CardContent>

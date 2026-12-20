@@ -178,29 +178,6 @@ function skuExibicao(sku: string) {
   return sku || "—";
 }
 
-function itensDaNfe(chaveNfe: string, numeroNota: string): ItemNfeDetalhe[] {
-  const chave = String(chaveNfe ?? "").trim();
-  const nota = String(numeroNota ?? "").trim();
-  return (globalDbCache.conciliacao ?? [])
-    .filter((item) => {
-      const itemChave = String(item.chaveNfe ?? "").trim();
-      if (chave && itemChave) return itemChave === chave;
-      return nota && String(item.numeroNota ?? "").trim() === nota;
-    })
-    .map((item) => {
-      const sku = String(item.sku ?? "").trim();
-      const descricaoXml = String(item.descricaoXml ?? "").trim();
-      return {
-        id: item.id,
-        sku,
-        descricao: descricaoXml || (sku ? produtoPorSku(sku).descricao : "—"),
-        quantidade: Number(item.quantidadeXml ?? 0),
-        preco: Number(item.precoXml ?? 0),
-        pedido: String(item.pedido ?? "").trim(),
-      };
-    });
-}
-
 function fluxoDoPedido(itens: { sku: string }[]): FluxoEntrega {
   return fluxoPredominante(
     itens.map((item) => fluxoEntregaDeSistematica(produtoPorSku(item.sku).sistematica)),
@@ -766,17 +743,16 @@ function LogisticaPage() {
 function DetalheNfeFila({ nfe }: { nfe: NfePendenteFila }) {
   const dest = destinoFila(nfe.lojaId, nfe.destTipo);
   const [itens, setItens] = useState<ItemNfeDetalhe[] | null>(null);
+  const [erroItens, setErroItens] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let ativo = true;
-    const locais = itensDaNfe(nfe.chaveNfe, nfe.numeroNota);
-    if (locais.length) {
-      setItens(locais);
-      return () => {
-        ativo = false;
-      };
-    }
     setItens(null);
+    setErroItens(false);
+    // Os itens do XML têm fonte própria no PostgreSQL. A conciliação carregada
+    // junto com o portal pode estar defasada ou conter somente divergências;
+    // por isso ela não deve decidir o que aparece neste detalhe.
     fetchItensNfe({ data: { chaveNfe: nfe.chaveNfe, numeroNota: nfe.numeroNota } })
       .then((rows) => {
         if (!ativo) return;
@@ -792,12 +768,14 @@ function DetalheNfeFila({ nfe }: { nfe: NfePendenteFila }) {
         );
       })
       .catch(() => {
-        if (ativo) setItens([]);
+        if (!ativo) return;
+        setErroItens(true);
+        setItens([]);
       });
     return () => {
       ativo = false;
     };
-  }, [nfe.chaveNfe, nfe.numeroNota]);
+  }, [nfe.chaveNfe, nfe.numeroNota, tentativa]);
 
   const lista = itens ?? [];
   const total = lista.reduce((acc, item) => acc + item.quantidade * item.preco, 0);
@@ -865,7 +843,9 @@ function DetalheNfeFila({ nfe }: { nfe: NfePendenteFila }) {
               {itens !== null && lista.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                    Itens desta nota ainda não estão no cache do portal.
+                    {erroItens
+                      ? "Não foi possível consultar os itens desta NF-e agora."
+                      : "Esta NF-e ainda não possui itens XML sincronizados no portal."}
                   </TableCell>
                 </TableRow>
               )}
@@ -877,6 +857,11 @@ function DetalheNfeFila({ nfe }: { nfe: NfePendenteFila }) {
             <span className="text-muted-foreground">Total da nota</span>
             <span className="text-base font-semibold">{brl(total)}</span>
           </div>
+        ) : null}
+        {erroItens ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setTentativa((atual) => atual + 1)}>
+            Tentar novamente
+          </Button>
         ) : null}
       </div>
     </>

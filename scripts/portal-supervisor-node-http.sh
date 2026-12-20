@@ -2,7 +2,10 @@
 set -u
 PANEL_DIR="/lider/portal-fornecedor"
 LOG_DIR="$PANEL_DIR/logs"
-LOCK_FILE="/tmp/portal-fornecedor.lock"
+# v2: a trava anterior ficou retida por supervisores legados iniciados em
+# namespaces diferentes. Uma trava versionada permite aposentar esses
+# processos sem impedir a recuperação do serviço atual.
+LOCK_FILE="/tmp/portal-fornecedor-v2.lock"
 HOST="127.0.0.1"
 PORT="18090"
 # Cure a classe de bug "HTML velho servindo hashes de JS removidos": após cada
@@ -21,6 +24,16 @@ mkdir -p "$LOG_DIR"
       BUILD_SIG="$(stat -c '%Y-%s' "$BUILD_MARKER" 2>/dev/null || echo '')"
     else
       BUILD_SIG=''
+    fi
+
+    # Outra instância pode ter sido iniciada por uma rotina externa em um
+    # namespace de /tmp diferente e, nesse caso, o flock não é compartilhado.
+    # Não crie um novo runtime enquanto a porta de produção já responder.
+    if timeout 1 bash -c "</dev/tcp/$HOST/$PORT" 2>/dev/null; then
+      printf '[%s] porta %s já está atendida; aguardando sem duplicar runtime\n' \
+        "$(date -Is)" "$PORT"
+      sleep 30
+      continue
     fi
     printf '[%s] iniciando runtime Node em http://%s:%s (build_sig=%s)
 ' "$(date -Is)" "$HOST" "$PORT" "${BUILD_SIG:-nenhum}"
@@ -53,7 +66,10 @@ mkdir -p "$LOG_DIR"
       else
         NOW_SIG=''
       fi
-      if [ -n "$BUILD_SIG" ] && [ "$NOW_SIG" != "$BUILD_SIG" ]; then
+      # Durante `vite build`, o diretório .output é recriado e o marcador pode
+      # desaparecer por alguns segundos. Não derrube a versão saudável nesse
+      # intervalo: reinicie somente quando o novo index.mjs já existir.
+      if [ -n "$BUILD_SIG" ] && [ -n "$NOW_SIG" ] && [ "$NOW_SIG" != "$BUILD_SIG" ]; then
         printf '[%s] .output mudou (%s -> %s); reinicio graceful do runtime
 ' "$(date -Is)" "$BUILD_SIG" "$NOW_SIG"
         kill -TERM "$node_pid" 2>/dev/null || true

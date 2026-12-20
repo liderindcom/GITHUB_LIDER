@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Scale } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { PortalLayout } from "@/components/portal-layout";
 import { Badge } from "@/components/ui/badge";
@@ -51,12 +51,8 @@ type Problema = {
   detalhe?: string;
 };
 
-type LinhaConciliacao = {
+type ItemConciliacao = {
   id: string;
-  dataIso: string;
-  dataLabel: string;
-  numeroNota: string;
-  chaveNfe: string;
   pedido: string;
   sku: string;
   descricaoXml: string;
@@ -65,6 +61,20 @@ type LinhaConciliacao = {
   precoXml: number;
   precoPedido: number;
   problemas: Problema[];
+};
+
+type NotaConciliacao = {
+  id: string;
+  dataIso: string;
+  dataLabel: string;
+  agendaLabel: string;
+  numeroNota: string;
+  chaveNfe: string;
+  pedidos: string[];
+  destino: string;
+  status: string;
+  problemas: Problema[];
+  itens: ItemConciliacao[];
 };
 
 const isoDate = (raw?: string | null) => {
@@ -82,8 +92,8 @@ function emissaoDaChaveNfe(chave?: string | null) {
   return `${year}-${String(mm).padStart(2, "0")}-01`;
 }
 
-function dataDaNota(chave?: string | null, agenda?: string | null) {
-  return isoDate(agenda) || emissaoDaChaveNfe(chave);
+function dataDaNota(emissao?: string | null, chave?: string | null) {
+  return isoDate(emissao) || emissaoDaChaveNfe(chave);
 }
 
 function rotuloDataNota(iso: string) {
@@ -103,7 +113,7 @@ function corteJanelaIso(ref: Date) {
   return `${y}-${m}-${day}`;
 }
 
-function dentroDosUltimosDias(iso: string, corte: string) {
+function dentroDosUltimosDias(iso: string, corte: string, hoje: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
   if (/^\d{4}-\d{2}-01$/.test(iso)) {
     const [ano, mes] = iso.split("-").map(Number);
@@ -112,9 +122,9 @@ function dentroDosUltimosDias(iso: string, corte: string) {
     const y = fimMes.getFullYear();
     const m = String(fimMes.getMonth() + 1).padStart(2, "0");
     const d = String(fimMes.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}` >= corte;
+    return `${y}-${m}-${d}` >= corte && iso <= hoje;
   }
-  return iso >= corte;
+  return iso >= corte && iso <= hoje;
 }
 
 function eventoSefaz(raw?: string | null) {
@@ -170,83 +180,70 @@ function ConciliacaoPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const abaAtual: AbaConciliacao = aba === "ok" ? "ok" : "divergencia";
 
-  const linhas = useMemo<LinhaConciliacao[]>(() => {
+  const notas = useMemo<NotaConciliacao[]>(() => {
     void dadosFornecedorVersao;
     const nfes = globalDbCache.nfePendentes ?? [];
     const itens = globalDbCache.conciliacao ?? [];
-    const nfePorChave = new Map(nfes.map((n) => [n.chaveNfe, n]));
-
-    const montadas: LinhaConciliacao[] = [];
-    const chavesComItem = new Set<string>();
-
-    for (const item of itens) {
-      const nfe = nfePorChave.get(item.chaveNfe);
-      const dataIso = dataDaNota(item.chaveNfe, nfe?.agendaPrevisao);
-      const sefaz = eventoSefaz(nfe?.situacaoDescricao);
-      chavesComItem.add(item.chaveNfe);
-      montadas.push({
-        id: item.id,
-        dataIso,
-        dataLabel: rotuloDataNota(dataIso),
-        numeroNota: item.numeroNota || nfe?.numeroNota || "—",
-        chaveNfe: item.chaveNfe,
-        pedido: item.pedido || "",
-        sku: item.sku,
-        descricaoXml: item.descricaoXml,
-        quantidadeXml: item.quantidadeXml,
-        quantidadePedida: item.quantidadePedida,
-        precoXml: item.precoXml,
-        precoPedido: item.precoPedido,
-        problemas: problemasDoItem(item, sefaz),
-      });
-    }
-
-    for (const nfe of nfes) {
-      if (!nfe.chaveNfe || chavesComItem.has(nfe.chaveNfe)) continue;
-      const sefaz = eventoSefaz(nfe.situacaoDescricao);
-      if (!sefaz) continue;
-      const dataIso = dataDaNota(nfe.chaveNfe, nfe.agendaPrevisao);
-      montadas.push({
-        id: `sefaz-${nfe.id}`,
-        dataIso,
-        dataLabel: rotuloDataNota(dataIso),
-        numeroNota: nfe.numeroNota || "—",
-        chaveNfe: nfe.chaveNfe,
-        pedido: "",
-        sku: "",
-        descricaoXml: sefaz.bruto,
-        quantidadeXml: 0,
-        quantidadePedida: 0,
-        precoXml: 0,
-        precoPedido: 0,
-        problemas: [
-          {
-            tipo: "sefaz",
-            label: `SEFAZ ${sefaz.codigo}`,
-            detalhe: sefaz.bruto,
-          },
-        ],
-      });
-    }
-
     const corte = corteJanelaIso(new Date());
+    const hoje = new Date().toISOString().slice(0, 10);
+    const itensPorChave = new Map<string, typeof itens>();
+    for (const item of itens) {
+      const lista = itensPorChave.get(item.chaveNfe) ?? [];
+      lista.push(item);
+      itensPorChave.set(item.chaveNfe, lista);
+    }
 
-    return montadas
-      .filter((l) => dentroDosUltimosDias(l.dataIso, corte))
+    return nfes
+      .map((nfe): NotaConciliacao | null => {
+        const dataIso = dataDaNota(nfe.emissao, nfe.chaveNfe);
+        if (!nfe.chaveNfe || !dentroDosUltimosDias(dataIso, corte, hoje)) return null;
+        const itensNota = (itensPorChave.get(nfe.chaveNfe) ?? []).map((item) => ({
+          id: item.id,
+          pedido: item.pedido || "",
+          sku: item.sku,
+          descricaoXml: item.descricaoXml,
+          quantidadeXml: item.quantidadeXml,
+          quantidadePedida: item.quantidadePedida,
+          precoXml: item.precoXml,
+          precoPedido: item.precoPedido,
+          problemas: problemasDoItem(item, null),
+        }));
+        const sefaz = eventoSefaz(nfe.situacaoDescricao);
+        const problemas = [
+          ...itensNota.flatMap((item) => item.problemas),
+          ...(sefaz
+            ? [{ tipo: "sefaz" as const, label: `SEFAZ ${sefaz.codigo}`, detalhe: sefaz.bruto }]
+            : []),
+        ];
+        return {
+          id: nfe.id,
+          dataIso,
+          dataLabel: rotuloDataNota(dataIso),
+          agendaLabel: rotuloDataNota(isoDate(nfe.agendaPrevisao)),
+          numeroNota: nfe.numeroNota || "—",
+          chaveNfe: nfe.chaveNfe,
+          pedidos: [...new Set(itensNota.map((item) => item.pedido).filter(Boolean))],
+          destino: [nfe.destTipo, nfe.lojaId ? `Loja ${nfe.lojaId}` : ""].filter(Boolean).join(" · ") || "—",
+          status: nfe.status || nfe.situacaoDescricao || "Pendente de recebimento",
+          problemas,
+          itens: itensNota,
+        };
+      })
+      .filter((nota): nota is NotaConciliacao => nota !== null)
       .sort((a, b) => {
         const data = b.dataIso.localeCompare(a.dataIso);
         if (data) return data;
         const nota = b.numeroNota.localeCompare(a.numeroNota);
         if (nota) return nota;
-        return b.problemas.length - a.problemas.length;
+        return b.itens.length - a.itens.length;
       });
   }, [dadosFornecedorVersao]);
 
   const comDivergencia = useMemo(
-    () => linhas.filter((l) => l.problemas.length > 0),
-    [linhas],
+    () => notas.filter((nota) => nota.problemas.length > 0),
+    [notas],
   );
-  const ok = useMemo(() => linhas.filter((l) => l.problemas.length === 0), [linhas]);
+  const ok = useMemo(() => notas.filter((nota) => nota.problemas.length === 0), [notas]);
   const divPreco = comDivergencia.filter((l) => l.problemas.some((p) => p.tipo === "preco")).length;
   const divQtd = comDivergencia.filter((l) => l.problemas.some((p) => p.tipo === "quantidade")).length;
   const divPedido = comDivergencia.filter((l) => l.problemas.some((p) => p.tipo === "pedido")).length;
@@ -279,8 +276,8 @@ function ConciliacaoPage() {
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <Resumo
             titulo="Na janela"
-            valor={numero(linhas.length)}
-            detalhe={`${JANELA_DIAS} dias · XML × pedido`}
+            valor={numero(notas.length)}
+            detalhe={`${JANELA_DIAS} dias · NF-e pendentes`}
           />
           <Resumo
             titulo="Com divergência"
@@ -298,7 +295,7 @@ function ConciliacaoPage() {
         <TabsContent value="divergencia">
           <TabelaConciliacao
             titulo="Divergências e eventos SEFAZ"
-            descricao="Itens com preço, quantidade, pedido ou evento SEFAZ fora do esperado."
+            descricao="NF-e pendentes com preço, quantidade, pedido ou evento SEFAZ fora do esperado."
             linhas={comDivergencia}
             vazia={`Nenhuma divergência nos últimos ${JANELA_DIAS} dias.`}
           />
@@ -306,7 +303,7 @@ function ConciliacaoPage() {
         <TabsContent value="ok">
           <TabelaConciliacao
             titulo="Conciliações OK"
-            descricao="Itens do XML alinhados ao pedido, sem evento SEFAZ."
+            descricao="NF-e pendentes com itens alinhados ao pedido, sem evento SEFAZ."
             linhas={ok}
             vazia={`Nenhuma conciliação OK nos últimos ${JANELA_DIAS} dias.`}
           />
@@ -319,38 +316,26 @@ function ConciliacaoPage() {
 function TabelaConciliacao({
   titulo,
   descricao,
-  linhas,
+  linhas: notas,
   vazia,
 }: {
   titulo: string;
   descricao: string;
-  linhas: LinhaConciliacao[];
+  linhas: NotaConciliacao[];
   vazia: string;
 }) {
-  const [filtros, setFiltros] = useState<Record<string, string>>({});
-  const [ordenacao, setOrdenacao] = useState<{ campo: string; asc: boolean }>({ campo: "data", asc: false });
-  const linhasVisiveis = useMemo(() => {
-    const valor = (linha: LinhaConciliacao, campo: string) => ({
-      data: linha.dataLabel,
-      nota: linha.numeroNota,
-      pedido: linha.pedido,
-      sku: linha.sku,
-      descricao: linha.descricaoXml,
-      quantidadeXml: linha.quantidadeXml,
-      quantidadePedida: linha.quantidadePedida,
-      precoXml: linha.precoXml,
-      precoPedido: linha.precoPedido,
-      divergencia: linha.problemas.map((p) => p.label).join(" "),
-    }[campo] ?? "");
-    const filtradas = linhas.filter((linha) => Object.entries(filtros).every(([campo, filtro]) => String(valor(linha, campo)).toLowerCase().includes(filtro.toLowerCase())));
-    return [...filtradas].sort((a, b) => {
-      const av = valor(a, ordenacao.campo);
-      const bv = valor(b, ordenacao.campo);
-      const cmp = typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv), "pt-BR", { numeric: true, sensitivity: "base" });
-      return ordenacao.asc ? cmp : -cmp;
-    });
-  }, [linhas, filtros, ordenacao]);
-  const ordenar = (campo: string) => setOrdenacao((atual) => ({ campo, asc: atual.campo === campo ? !atual.asc : true }));
+  const [busca, setBusca] = useState("");
+  const [notaAberta, setNotaAberta] = useState<string | null>(null);
+  const notasVisiveis = useMemo(() => {
+    const termo = busca.trim().toLocaleLowerCase("pt-BR");
+    if (!termo) return notas;
+    return notas.filter((nota) =>
+      [nota.numeroNota, nota.chaveNfe, nota.destino, nota.status, ...nota.pedidos]
+        .join(" ")
+        .toLocaleLowerCase("pt-BR")
+        .includes(termo),
+    );
+  }, [notas, busca]);
 
   return (
     <Card className="shadow-panel">
@@ -360,68 +345,61 @@ function TabelaConciliacao({
         </CardTitle>
         <CardDescription>{descricao}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        <Input
+          value={busca}
+          onChange={(event) => setBusca(event.target.value)}
+          placeholder="Buscar por NF-e, pedido, destino ou chave de acesso"
+          className="max-w-xl"
+        />
         <Table
           containerClassName="max-h-[560px] rounded-lg border border-border"
           className="border-separate border-spacing-0"
         >
           <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-stone-100 [&_th]:shadow-sm">
             <TableRow className="bg-stone-100">
-              {([["data", "Data"], ["nota", "Nota"], ["pedido", "Pedido"], ["sku", "SKU"], ["descricao", "Descrição no XML"], ["quantidadeXml", "Qtd XML"], ["quantidadePedida", "Qtd Pedido"], ["precoXml", "Preço XML"], ["precoPedido", "Preço Pedido"], ["divergencia", "Divergência"]] as const).map(([campo, titulo]) => (
-                <TableHead key={campo} className={campo.startsWith("quantidade") || campo.startsWith("preco") ? "text-right" : undefined}>
-                  <div className="flex min-w-[90px] items-center gap-1">
-                    <Input value={filtros[campo] ?? ""} onChange={(e) => setFiltros((atual) => ({ ...atual, [campo]: e.target.value }))} placeholder={titulo} className="h-7 w-full text-xs" />
-                    <button type="button" className="text-muted-foreground" onClick={() => ordenar(campo)} aria-label={`Ordenar ${titulo}`}>↕</button>
-                  </div>
-                </TableHead>
-              ))}
+              <TableHead>Emissão</TableHead>
+              <TableHead>NF-e</TableHead>
+              <TableHead>Pedido(s)</TableHead>
+              <TableHead>Destino</TableHead>
+              <TableHead>Agenda</TableHead>
+              <TableHead className="text-right">Itens</TableHead>
+              <TableHead>Divergência</TableHead>
+              <TableHead className="text-right">Detalhe</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {linhasVisiveis.map((i) => (
-              <TableRow key={i.id}>
-                <TableCell className="whitespace-nowrap font-mono text-xs">{i.dataLabel}</TableCell>
-                <TableCell className="font-mono text-xs">{i.numeroNota}</TableCell>
-                <TableCell className="font-mono text-xs">{i.pedido ? formatarNumeroPedido(i.pedido) : "—"}</TableCell>
-                <TableCell className="font-mono text-xs">{i.sku || "—"}</TableCell>
-                <TableCell className="max-w-[260px] truncate text-xs" title={i.descricaoXml}>
-                  {i.descricaoXml || "—"}
-                </TableCell>
-                <TableCell className="text-right text-xs">
-                  {i.sku ? numero(i.quantidadeXml) : "—"}
-                </TableCell>
-                <TableCell className="text-right text-xs">
-                  {i.sku ? numero(i.quantidadePedida) : "—"}
-                </TableCell>
-                <TableCell className="text-right text-xs">{i.sku ? brl(i.precoXml) : "—"}</TableCell>
-                <TableCell className="text-right text-xs">
-                  {i.sku ? brl(i.precoPedido) : "—"}
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {i.problemas.length === 0 ? (
-                      <Badge variant="outline" className="text-[10px]">
-                        OK
-                      </Badge>
-                    ) : (
-                      i.problemas.map((p) => (
-                        <Badge
-                          key={`${i.id}-${p.tipo}-${p.label}`}
-                          variant={p.tipo === "sefaz" ? "secondary" : "destructive"}
-                          className="text-[10px]"
-                          title={p.detalhe}
-                        >
-                          {p.label}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-            {linhas.length === 0 && (
+            {notasVisiveis.map((nota) => {
+              const aberta = notaAberta === nota.id;
+              return (
+                <Fragment key={nota.id}>
+                  <TableRow key={nota.id} className="cursor-pointer" onClick={() => setNotaAberta(aberta ? null : nota.id)}>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{nota.dataLabel}</TableCell>
+                    <TableCell className="font-mono text-xs">{nota.numeroNota}</TableCell>
+                    <TableCell className="max-w-[180px] text-xs">
+                      {nota.pedidos.length ? nota.pedidos.map(formatarNumeroPedido).join(", ") : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs">{nota.destino}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs">{nota.agendaLabel}</TableCell>
+                    <TableCell className="text-right text-xs">{numero(nota.itens.length)}</TableCell>
+                    <TableCell>
+                      <BadgesProblemas id={nota.id} problemas={nota.problemas} />
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-primary">{aberta ? "Ocultar" : "Ver itens"}</TableCell>
+                  </TableRow>
+                  {aberta && (
+                    <TableRow key={`${nota.id}-itens`} className="bg-muted/30 hover:bg-muted/30">
+                      <TableCell colSpan={8} className="p-4">
+                        <DetalheItens nota={nota} />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </Fragment>
+              );
+            })}
+            {notasVisiveis.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
                   {vazia}
                 </TableCell>
               </TableRow>
@@ -430,6 +408,74 @@ function TabelaConciliacao({
         </Table>
       </CardContent>
     </Card>
+  );
+}
+
+function BadgesProblemas({ id, problemas }: { id: string; problemas: Problema[] }) {
+  const unicos = problemas.filter((problema, indice, lista) =>
+    lista.findIndex((outro) => outro.tipo === problema.tipo && outro.label === problema.label) === indice,
+  );
+  if (unicos.length === 0) {
+    return <Badge variant="outline" className="text-[10px]">OK</Badge>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {unicos.map((problema) => (
+        <Badge
+          key={`${id}-${problema.tipo}-${problema.label}`}
+          variant={problema.tipo === "sefaz" ? "secondary" : "destructive"}
+          className="text-[10px]"
+          title={problema.detalhe}
+        >
+          {problema.label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+function DetalheItens({ nota }: { nota: NotaConciliacao }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+        <span>Chave: <span className="font-mono">{nota.chaveNfe}</span></span>
+        <span>{nota.status}</span>
+      </div>
+      {nota.itens.length === 0 ? (
+        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          A NF-e ainda não possui itens XML disponíveis para conciliação.
+        </p>
+      ) : (
+        <Table containerClassName="rounded-md border bg-background">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Pedido</TableHead>
+              <TableHead>SKU</TableHead>
+              <TableHead>Descrição no XML</TableHead>
+              <TableHead className="text-right">Qtd. XML</TableHead>
+              <TableHead className="text-right">Qtd. pedido</TableHead>
+              <TableHead className="text-right">Preço XML</TableHead>
+              <TableHead className="text-right">Preço pedido</TableHead>
+              <TableHead>Divergência</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {nota.itens.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell className="font-mono text-xs">{item.pedido ? formatarNumeroPedido(item.pedido) : "—"}</TableCell>
+                <TableCell className="font-mono text-xs">{item.sku || "—"}</TableCell>
+                <TableCell className="max-w-[280px] text-xs">{item.descricaoXml || "—"}</TableCell>
+                <TableCell className="text-right text-xs">{numero(item.quantidadeXml)}</TableCell>
+                <TableCell className="text-right text-xs">{numero(item.quantidadePedida)}</TableCell>
+                <TableCell className="text-right text-xs">{brl(item.precoXml)}</TableCell>
+                <TableCell className="text-right text-xs">{brl(item.precoPedido)}</TableCell>
+                <TableCell><BadgesProblemas id={item.id} problemas={item.problemas} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
   );
 }
 

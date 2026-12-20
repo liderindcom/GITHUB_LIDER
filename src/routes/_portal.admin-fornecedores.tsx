@@ -462,9 +462,11 @@ function AdminFornecedoresPage() {
       descricao="Gerenciamento de acessos de fornecedores, política de fill rate e logs de auditoria do Grupo Líder."
     >
       <Tabs defaultValue="acesso" className="space-y-6">
-        <TabsList className="grid w-full max-w-[600px] grid-cols-3">
+        <TabsList className={`grid w-full max-w-[600px] ${usuarioInterno.role === "admin" ? "grid-cols-3" : "grid-cols-2"}`}>
           <TabsTrigger value="acesso">Controle de Acesso</TabsTrigger>
-          <TabsTrigger value="rebaixa-destinatarios">Destinatários de rebaixa e preços</TabsTrigger>
+          {usuarioInterno.role === "admin" ? (
+            <TabsTrigger value="rebaixa-destinatarios">Destinatários de rebaixa e preços</TabsTrigger>
+          ) : null}
           <TabsTrigger value="politica-log">Fill Rate & Logs</TabsTrigger>
         </TabsList>
 
@@ -861,11 +863,13 @@ function AdminFornecedoresPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="rebaixa-destinatarios" className="space-y-6">
-          <RenderErrorBoundary boundary="admin-fornecedores:rebaixa-destinatarios">
-            <RebaixaDestinatariosTab />
-          </RenderErrorBoundary>
-        </TabsContent>
+        {usuarioInterno.role === "admin" ? (
+          <TabsContent value="rebaixa-destinatarios" className="space-y-6">
+            <RenderErrorBoundary boundary="admin-fornecedores:rebaixa-destinatarios">
+              <RebaixaDestinatariosTab />
+            </RenderErrorBoundary>
+          </TabsContent>
+        ) : null}
 
         <TabsContent value="politica-log" className="space-y-6">
           {/* Card: Política de Fill Rate */}

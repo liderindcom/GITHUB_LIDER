@@ -79,6 +79,7 @@ function OfertasRebaixasPage() {
   const [tiposDesconto, setTiposDesconto] = useState<Record<string, "R$" | "%">>({});
   const [valoresDesconto, setValoresDesconto] = useState<Record<string, string>>({});
   const [escoposFamilia, setEscoposFamilia] = useState<Record<string, "item" | "familia">>({});
+  const [itensFamiliaSelecionados, setItensFamiliaSelecionados] = useState<Record<string, boolean>>({});
   const [ordenacao, setOrdenacao] = useState<{
     campo: "codigo" | "descricao" | "familia" | "preco" | "estoque" | "cobertura";
     asc: boolean;
@@ -191,6 +192,14 @@ function OfertasRebaixasPage() {
     }
     return { sku, tipo: tiposDesconto[sku] ?? "R$", valor: valoresDesconto[sku] ?? "0" };
   };
+  const produtoEstaSelecionado = (produto: any) => {
+    const sku = String(produto.sku ?? produto.codigoProdutoRms ?? "");
+    const familia = codigoFamiliaDoProduto(produto);
+    const familiaAtiva = Boolean(
+      familia && paiExisteNoCatalogo(familia) && escoposFamilia[familia] === "familia",
+    );
+    return !familiaAtiva || itensFamiliaSelecionados[sku] !== false;
+  };
 
   const rebaixasFiltradas = useMemo(() => {
     const termo = busca.toLowerCase();
@@ -286,9 +295,12 @@ function OfertasRebaixasPage() {
     () =>
       produtos.filter((p) => {
         const config = configuracaoOferta(p);
-        return (Number(config.valor.replace(",", ".")) || 0) > 0;
+        return (
+          (Number(config.valor.replace(",", ".")) || 0) > 0 &&
+          produtoEstaSelecionado(p)
+        );
       }),
-    [produtos, valoresDesconto],
+    [produtos, valoresDesconto, escoposFamilia, itensFamiliaSelecionados],
   );
 
   const totalEstimadoRebaixa = useMemo(
@@ -595,7 +607,9 @@ function OfertasRebaixasPage() {
                 <CardTitle>Solicitar rebaixa</CardTitle>
                 <CardDescription>
                   Fornecedor e comprador são identificados automaticamente. O envio segue para
-                  análise do diretor do segmento.
+                  análise do diretor do segmento. Pai em laranja e filho em amarelo; ao informar
+                  desconto no pai, a família inteira é sugerida e você pode desmarcar os itens
+                  que não deseja incluir.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -770,6 +784,7 @@ function OfertasRebaixasPage() {
                             </button>
                           </div>
                         </TableHead>
+                        <TableHead className="w-[58px] px-1 text-center">Aplicar</TableHead>
                         <TableHead className="w-[220px] px-1 text-center">
                           <div className="flex items-center gap-1">
                             <Input
@@ -870,16 +885,37 @@ function OfertasRebaixasPage() {
                         const paiValido = paiExisteNoCatalogo(codigoPai);
                         const familia = codigoPai || String(p.familia ?? "Sem família RMS");
                         const metricas = metricasPorSku.get(sku);
-                        const eFilhoComEscopoPai = Boolean(codigoPai && escoposFamilia[codigoPai] === "familia" && paiValido && sku !== codigoPai);
+                        const ePai = Boolean(codigoPai && paiValido && sku === codigoPai);
+                        const eFilho = Boolean(codigoPai && paiValido && sku !== codigoPai);
+                        const familiaAtiva = Boolean(codigoPai && paiValido && escoposFamilia[codigoPai] === "familia");
+                        const eFilhoComEscopoPai = Boolean(familiaAtiva && eFilho);
+                        const selecionado = produtoEstaSelecionado(p);
                         const comprador = p.compradorNome || p.compradorCodigo || "Não cadastrado";
                         const unidadeVenda =
                           p.unidadeVenda || p.tipoUnidadeVenda || p.unidade || "UN";
                         const precoOferta =
                           tipo === "%" ? preco - (preco * valor) / 100 : preco - valor;
                         return (
-                          <TableRow key={sku} className="whitespace-nowrap">
+                          <TableRow
+                            key={sku}
+                            className={`whitespace-nowrap ${ePai ? "bg-orange-100/70 dark:bg-orange-950/30" : eFilho ? "bg-yellow-100/70 dark:bg-yellow-950/30" : ""}`}
+                          >
                             <TableCell className="max-w-[125px] truncate px-1 text-center font-mono">
                               {sku}
+                            </TableCell>
+                            <TableCell className="px-1 text-center">
+                              <input
+                                type="checkbox"
+                                aria-label={`Aplicar rebaixa ao produto ${sku}`}
+                                checked={selecionado}
+                                disabled={!familiaAtiva}
+                                onChange={(e) =>
+                                  setItensFamiliaSelecionados((itens) => ({
+                                    ...itens,
+                                    [sku]: e.target.checked,
+                                  }))
+                                }
+                              />
                             </TableCell>
                             <TableCell
                               className="max-w-[260px] truncate px-1 text-left"
@@ -891,10 +927,7 @@ function OfertasRebaixasPage() {
                               className="max-w-[125px] truncate px-1 text-center"
                               title={familia}
                             >
-                              <span className="font-mono">{familia}</span>
-                              {codigoPai && paiValido ? (
-                                <span className="ml-1 text-[10px] text-muted-foreground">{sku === codigoPai ? "pai" : "filho"}</span>
-                              ) : null}
+                              {ePai ? "Pai" : eFilho ? "Filho" : ""}
                             </TableCell>
                             <TableCell className="max-w-[125px] truncate px-1 text-center" title={comprador}>
                               {comprador}
@@ -911,7 +944,7 @@ function OfertasRebaixasPage() {
                             <TableCell className="px-1 text-center">
                               {sku === codigoPai && paiValido ? (
                                 <select
-                                  value={escoposFamilia[codigoPai] ?? "item"}
+                                  value={escoposFamilia[codigoPai] ?? "familia"}
                                   onChange={(e) => setEscoposFamilia((v) => ({ ...v, [codigoPai]: e.target.value as "item" | "familia" }))}
                                   className="mb-1 h-7 w-full rounded-md border bg-background px-1 text-center text-[10px]"
                                 >

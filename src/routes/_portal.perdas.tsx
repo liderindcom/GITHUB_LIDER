@@ -31,11 +31,11 @@ import { mesAtualIso, rotuloMesAno } from "@/lib/pedidos-janela";
 export const Route = createFileRoute("/_portal/perdas")({
   head: () => ({
     meta: [
-      { title: "Avarias operacionais por loja | Portal do Fornecedor" },
+      { title: "Perdas físicas e devoluções por loja | Portal do Fornecedor" },
       {
         name: "description",
         content:
-          "Agenda 520: quais lojas geram mais perda, para processo e treinamento. Total mensal por produto.",
+          "Avarias físicas da Agenda 520 e devoluções ao fornecedor da Agenda 8, por loja e produto.",
       },
     ],
   }),
@@ -58,6 +58,9 @@ function PerdasPage() {
     const serie = perda.serie?.trim();
     return serie ? `${nota} · série ${serie}` : nota;
   };
+
+  const rotuloOrigem = (perda: { origem?: string | null; agendaRms?: string | null }) =>
+    perda.origem || (String(perda.agendaRms) === "8" ? "Devolução ao fornecedor · Agenda 8" : "Avaria física · Agenda 520");
 
   const mesesDisponiveis = useMemo(() => {
     const referencia = new Date(`${mesCorrente}-01T00:00:00`);
@@ -135,15 +138,16 @@ function PerdasPage() {
         produtoDescricao: string;
         quantidade: number;
         valorTotal: number;
+        origem: string;
       }
     >();
     for (const p of perdasDoMes) {
       if (lojaId !== "todas" && p.lojaId !== lojaId) continue;
       if (termo) {
-        const alvo = `${rotuloNota(p)} ${p.sku} ${codigoProdutoComDigito(p.sku)} ${p.produtoDescricao} ${nomeLojaPorLocal(p.lojaId)}`.toLowerCase();
+        const alvo = `${rotuloNota(p)} ${rotuloOrigem(p)} ${p.sku} ${codigoProdutoComDigito(p.sku)} ${p.produtoDescricao} ${nomeLojaPorLocal(p.lojaId)}`.toLowerCase();
         if (!alvo.includes(termo)) continue;
       }
-      const key = `${p.numeroNota || "sem-nota"}\t${p.serie || ""}\t${p.lojaId}\t${p.sku}`;
+      const key = `${rotuloOrigem(p)}\t${p.numeroNota || "sem-nota"}\t${p.serie || ""}\t${p.lojaId}\t${p.sku}`;
       const atual = map.get(key);
       if (!atual) {
         map.set(key, {
@@ -154,6 +158,7 @@ function PerdasPage() {
           produtoDescricao: p.produtoDescricao,
           quantidade: p.quantidade,
           valorTotal: p.valorTotal,
+          origem: rotuloOrigem(p),
         });
       } else {
         atual.quantidade += p.quantidade;
@@ -183,8 +188,8 @@ function PerdasPage() {
 
   return (
     <PortalLayout
-      titulo="Avarias operacionais por loja"
-      descricao="Agenda 520: movimentação mensal por filial para avaliar a qualidade do processo e priorizar treinamento. Os valores são estimados pelo custo do RMS e não representam cobrança fiscal."
+      titulo="Perdas físicas e devoluções por loja"
+      descricao="Avarias físicas da Agenda 520 e devoluções ao fornecedor da Agenda 8, por filial. Os valores são estimados pelo custo do RMS e não representam cobrança fiscal."
     >
       <div className="space-y-6">
         <Card className="shadow-panel border-none bg-card/60 backdrop-blur-xl">
@@ -409,11 +414,12 @@ function PerdasPage() {
               <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-stone-100 [&_th]:shadow-sm">
                 <TableRow className="border-border bg-muted hover:bg-muted">
                     {([["numeroNota", "NF (quando houver)"], ["loja", "Loja"], ["sku", "SKU"], ["produtoDescricao", "Produto"], ["quantidade", "Quantidade"], ["valorTotal", "Custo estimado (R$)"]] as Array<[typeof ordenacaoProdutos.campo, string]>).map(([campo, titulo]) => <TableHead key={campo} className="text-xs font-semibold"><TableColumnHeader title={titulo} value={buscasProdutos[campo] ?? ""} onChange={(v) => setBuscasProdutos((atual) => ({ ...atual, [campo]: v }))} onSort={() => alterarOrdenacaoProdutos(campo)} direction={ordenacaoProdutos.campo === campo ? ordenacaoProdutos.direcao : null} /></TableHead>)}
+                    <TableHead className="text-xs font-semibold">Origem</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filtradas.map((p) => (
-                    <TableRow key={`${p.numeroNota}-${p.serie}-${p.lojaId}-${p.sku}`} className="border-border hover:bg-muted/30">
+                    <TableRow key={`${p.origem}-${p.numeroNota}-${p.serie}-${p.lojaId}-${p.sku}`} className="border-border hover:bg-muted/30">
                       <TableCell className="font-mono text-xs py-3">{rotuloNota(p)}</TableCell>
                       <TableCell className="text-xs py-3">{nomeLojaPorLocal(p.lojaId)}</TableCell>
                       <TableCell className="font-mono text-xs py-3">{codigoProdutoComDigito(p.sku)}</TableCell>
@@ -422,12 +428,13 @@ function PerdasPage() {
                       <TableCell className="text-right text-xs font-semibold text-danger py-3">
                         {brl(p.valorTotal)}
                       </TableCell>
+                      <TableCell className="text-xs py-3">{p.origem}</TableCell>
                     </TableRow>
                   ))}
                   {filtradas.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center text-sm text-muted-foreground">
-                        Nenhuma perda 520 em {rotuloMesAno(mesSelecionado)} nesta visão.
+                      <TableCell colSpan={7} className="h-24 text-center text-sm text-muted-foreground">
+                        Nenhuma avaria física ou devolução ao fornecedor em {rotuloMesAno(mesSelecionado)} nesta visão.
                       </TableCell>
                     </TableRow>
                   )}

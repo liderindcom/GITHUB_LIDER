@@ -1,399 +1,79 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeftRight, ArrowUpDown, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowLeftRight, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
+import { fetchMovimentacaoSku, fetchOpcoesMovimentacaoSku, type MovimentacaoSkuDB, type OpcaoSkuMovimentacao } from "@/api/movimentacao-sku";
 import { PortalLayout } from "@/components/portal-layout";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePortal } from "@/context/portal-context";
-import {
-  codigoProdutoComDigito,
-  estoque,
-  faturasDoFornecedor,
-  globalDbCache,
-  lojas,
-  perdas,
-  pedidos,
-  produtos,
-  transferenciasCdam,
-  vendas,
-} from "@/lib/mock-data";
-import { dataBR, numero } from "@/lib/format";
+import { brl, dataBR, numero } from "@/lib/format";
 
 export const Route = createFileRoute("/_portal/movimentacoes")({
-  head: () => ({ meta: [{ title: "Movimentações | Portal do Fornecedor" }] }),
+  head: () => ({ meta: [{ title: "Movimentação por SKU | Portal do Fornecedor" }] }),
   component: MovimentacoesPage,
 });
 
-type ColunaOrdenacao = "produto" | "entrada" | "vendido" | "transferido" | "perda" | "estoqueAtual";
-type DirecaoOrdenacao = "asc" | "desc";
-
 function MovimentacoesPage() {
-  const { dadosFornecedorVersao } = usePortal();
-  const [busca, setBusca] = useState("");
-  const [lojaFiltro, setLojaFiltro] = useState("todas");
-  const [periodoMeses, setPeriodoMeses] = useState("3");
-  const [ordenacao, setOrdenacao] = useState<{
-    coluna: ColunaOrdenacao;
-    direcao: DirecaoOrdenacao;
-  }>({
-    coluna: "produto",
-    direcao: "asc",
-  });
+  const { codigoFornecedorAtivo, dadosFornecedorVersao } = usePortal();
+  const [opcoes, setOpcoes] = useState<OpcaoSkuMovimentacao[]>([]);
+  const [sku, setSku] = useState("");
+  const [dias, setDias] = useState("30");
+  const [loja, setLoja] = useState("todas");
+  const [dados, setDados] = useState<MovimentacaoSkuDB | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
 
-  const linhas = useMemo(() => {
-    void dadosFornecedorVersao;
-    const pertenceAoLocal = (lojaId: string) => lojaFiltro === "todas" || lojaId === lojaFiltro;
-    const hoje = new Date();
-    const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - Number(periodoMeses) + 1, 1);
-    const inicioPeriodo = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, "0")}-01`;
-    const estaNoPeriodo = (data: string) => data >= inicioPeriodo;
-    const faturas = faturasDoFornecedor();
-    const faturaPorNota = new Map<string, (typeof faturas)[number]>();
-    const faturaPorChave = new Map<string, (typeof faturas)[number]>();
-    faturas.forEach((fatura) => {
-      const nota = String(fatura.numeroNota ?? "").trim();
-      faturaPorNota.set(nota, fatura);
-      faturaPorNota.set(nota.split("-")[0], fatura);
-      if (fatura.chaveNfe) faturaPorChave.set(String(fatura.chaveNfe).trim(), fatura);
-    });
-    const entradasNfe = (globalDbCache.conciliacao ?? []).map((item) => {
-      const fatura =
-        faturaPorChave.get(String(item.chaveNfe ?? "").trim()) ??
-        faturaPorNota.get(String(item.numeroNota ?? "").trim());
-      return {
-        sku: item.sku,
-        lojaId: fatura?.lojaId ?? "",
-        data: fatura?.recebimento ?? fatura?.emissao ?? "",
-        quantidade: item.quantidadeXml,
-      };
-    });
-    const entradasPedidosEntregues = pedidos.flatMap((pedido) =>
-      pedido.status === "Entregue"
-        ? pedido.itens.map((item) => ({
-            sku: item.sku,
-            lojaId: pedido.lojaId,
-            data: pedido.entradaCdam ?? pedido.emissao,
-            quantidade: item.quantidadeFaturada,
-          }))
-        : [],
-    );
-    const entradasComData = entradasNfe.filter((entrada) => entrada.data && entrada.quantidade > 0);
-    const entradas = entradasComData.length ? entradasComData : entradasPedidosEntregues;
-    return produtos
-      .map((produto) => {
-        const unidadesPorEmbalagem = Math.max(1, Number(produto.embalagemCompra ?? 1));
-        const entrada = entradas
-          .filter(
-            (item) =>
-              item.sku === produto.sku && pertenceAoLocal(item.lojaId) && estaNoPeriodo(item.data),
-          )
-          .reduce((total, item) => total + item.quantidade * unidadesPorEmbalagem, 0);
-        const vendido = vendas
-          .filter(
-            (item) =>
-              item.sku === produto.sku && pertenceAoLocal(item.lojaId) && estaNoPeriodo(item.data),
-          )
-          .reduce((total, item) => total + item.quantidade, 0);
-        const perda = perdas
-          .filter(
-            (item) =>
-              item.sku === produto.sku && pertenceAoLocal(item.lojaId) && estaNoPeriodo(item.data),
-          )
-          .reduce((total, item) => total + item.quantidade, 0);
-        const transferido = transferenciasCdam
-          .filter(
-            (item) =>
-              item.sku === produto.sku && pertenceAoLocal(item.lojaId) && estaNoPeriodo(item.data),
-          )
-          .reduce((total, item) => total + item.quantidade, 0);
-        const estoqueAtual = estoque
-          .filter((item) => item.sku === produto.sku && pertenceAoLocal(item.lojaId))
-          .reduce((total, item) => total + item.estoqueAtual, 0);
-        const dataInventario = estoque
-          .filter((item) => item.sku === produto.sku && pertenceAoLocal(item.lojaId))
-          .map((item) => item.dataInventario)
-          .filter((data): data is string => Boolean(data))
-          .sort()
-          .at(-1);
-        const texto =
-          `${produto.sku} ${codigoProdutoComDigito(produto.sku)} ${produto.descricao} ${produto.marca ?? ""}`.toLowerCase();
-        return { produto, entrada, vendido, perda, transferido, estoqueAtual, dataInventario, texto };
-      })
-      .filter((linha) => !busca || linha.texto.includes(busca.toLowerCase().trim()))
-      .filter(
-        (linha) =>
-          linha.entrada > 0 ||
-          linha.vendido > 0 ||
-          linha.perda > 0 ||
-          linha.transferido > 0 ||
-          linha.estoqueAtual > 0,
-      );
-  }, [busca, lojaFiltro, periodoMeses, dadosFornecedorVersao]);
+  useEffect(() => {
+    let ativo = true;
+    setSku(""); setLoja("todas"); setDados(null); setOpcoes([]);
+    fetchOpcoesMovimentacaoSku({ data: { fornecedorCodigo: codigoFornecedorAtivo } })
+      .then((r) => { if (ativo) setOpcoes(r); })
+      .catch(() => { if (ativo) setErro("Não foi possível carregar os produtos."); });
+    return () => { ativo = false; };
+  }, [codigoFornecedorAtivo, dadosFornecedorVersao]);
 
-  const linhasOrdenadas = useMemo(() => {
-    return [...linhas].sort((a, b) => {
-      const valorA = ordenacao.coluna === "produto" ? a.produto.descricao : a[ordenacao.coluna];
-      const valorB = ordenacao.coluna === "produto" ? b.produto.descricao : b[ordenacao.coluna];
-      const comparacao =
-        typeof valorA === "string"
-          ? valorA.localeCompare(String(valorB), "pt-BR")
-          : Number(valorA) - Number(valorB);
-      return ordenacao.direcao === "asc" ? comparacao : -comparacao;
-    });
-  }, [linhas, ordenacao]);
+  useEffect(() => {
+    if (!sku) { setLoja("todas"); setDados(null); return; }
+    let ativo = true; setCarregando(true); setErro("");
+    fetchMovimentacaoSku({ data: { fornecedorCodigo: codigoFornecedorAtivo, sku, dias: Number(dias) } })
+      .then((r) => { if (ativo) setDados(r); })
+      .catch((e) => { if (ativo) { setDados(null); setErro(e instanceof Error ? e.message : "Falha ao consultar o SKU."); } })
+      .finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, [sku, dias, codigoFornecedorAtivo, dadosFornecedorVersao]);
 
-  const ordenarPor = (coluna: ColunaOrdenacao) => {
-    setOrdenacao((atual) => ({
-      coluna,
-      direcao: atual.coluna === coluna && atual.direcao === "asc" ? "desc" : "asc",
-    }));
-  };
+  const lojasDisponiveis = useMemo(() => [...new Set([...(dados?.linhas?.map((item) => item.lojaId) ?? []), ...((dados?.estoquePorLoja ?? []).map((item) => item.lojaId))])].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true })), [dados]);
+  const linhasFiltradas = useMemo(() => (dados?.linhas ?? []).filter((item) => loja === "todas" || item.lojaId === loja), [dados, loja]);
+  const estoqueSelecionado = useMemo(() => loja === "todas" ? dados?.estoqueAtual ?? 0 : (dados?.estoquePorLoja ?? []).find((item) => item.lojaId === loja)?.estoqueAtual ?? 0, [dados, loja]);
+  const dataEstoqueSelecionada = useMemo(() => loja === "todas" ? dados?.dataEstoque ?? null : (dados?.estoquePorLoja ?? []).find((item) => item.lojaId === loja)?.dataEstoque ?? null, [dados, loja]);
+  const posicoesDiarias = useMemo(() => {
+    const porData = new Map<string, number>();
+    for (const item of dados?.posicoesEstoque ?? []) {
+      if (loja !== "todas" && item.lojaId !== loja) continue;
+      porData.set(item.data, (porData.get(item.data) ?? 0) + item.estoqueAtual);
+    }
+    return [...porData].map(([data, estoqueAtual]) => ({ data, estoqueAtual })).sort((a,b)=>b.data.localeCompare(a.data));
+  }, [dados, loja]);
+  const totais = useMemo(() => linhasFiltradas.reduce((a, x) => ({ entradas:a.entradas+(x.entradas??0), valorEntradas:a.valorEntradas+(x.valorEntradas??0), vendas: a.vendas+x.vendas, faturamento:a.faturamento+x.faturamento, transferencias:a.transferencias+x.transferencias, devolucoes:a.devolucoes+(x.devolucoes??0), valorDevolucoes:a.valorDevolucoes+(x.valorDevolucoes??0), perdas:a.perdas+x.perdas, valorPerdas:a.valorPerdas+x.valorPerdas }), {entradas:0,valorEntradas:0,vendas:0,faturamento:0,transferencias:0,devolucoes:0,valorDevolucoes:0,perdas:0,valorPerdas:0}), [linhasFiltradas]);
 
-  return (
-    <PortalLayout
-      titulo="Movimentações e Conferência"
-      descricao="Veja tudo do item em uma única conta, sem precisar trocar de aba."
-    >
-      <div className="space-y-4">
-        <Card className="border-blue-200 bg-blue-50/60 shadow-panel">
-          <CardContent className="flex items-start gap-3 p-4 text-sm text-blue-950">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-blue-700" />
-            <div>
-              <p className="font-semibold">Como ler a conferência</p>
-              <p className="mt-1 text-xs leading-relaxed text-blue-900/80">
-                Todas as quantidades desta tabela estão em <strong>unidades físicas (un)</strong>.
-                As entradas são convertidas pelo fator de embalagem cadastrado no produto. A conta
-                será:{" "}
-                <strong>
-                  estoque inicial + entradas − vendas − transferências − perdas − estoque atual
-                </strong>
-                . Enquanto o histórico de estoque inicial e entradas não estiver disponível, a
-                diferença fica como “aguardando dados”.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="shadow-panel">
-          <CardHeader className="p-4 pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Search className="size-4 text-primary" />
-              Pesquisar item
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 p-4 pt-0 sm:grid-cols-[1fr_220px_180px]">
-            <div className="space-y-1">
-              <Label htmlFor="busca-mov" className="text-xs font-semibold">
-                SKU, código, marca ou descrição
-              </Label>
-              <Input
-                id="busca-mov"
-                value={busca}
-                onChange={(event) => setBusca(event.target.value)}
-                placeholder="Pesquisar..."
-                className="h-9 text-xs"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Período de avaliação</Label>
-              <Select value={periodoMeses} onValueChange={setPeriodoMeses}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="3">Últimos 3 meses</SelectItem>
-                  <SelectItem value="4">Últimos 4 meses</SelectItem>
-                  <SelectItem value="5">Últimos 5 meses</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Loja / local</Label>
-              <Select value={lojaFiltro} onValueChange={setLojaFiltro}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todas">Todas as lojas</SelectItem>
-                  {lojas.map((loja) => (
-                    <SelectItem key={loja.id} value={loja.id}>
-                      {loja.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="shadow-panel">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <ArrowLeftRight className="size-4 text-primary" />
-              Conferência por item
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Últimos {periodoMeses} meses: movimentos conhecidos, estoque atual e situação da
-              conferência.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="max-h-[560px] overflow-auto">
-              <Table className="min-w-[980px]">
-                <TableHeader className="sticky top-0 z-10 bg-background shadow-sm">
-                  <TableRow>
-                    <CabecalhoOrdenavel
-                      texto="Produto"
-                      coluna="produto"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <CabecalhoOrdenavel
-                      texto="Entradas recebidas (un)"
-                      coluna="entrada"
-                      alinhamento="center"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <CabecalhoOrdenavel
-                      texto="Vendas (un)"
-                      coluna="vendido"
-                      alinhamento="center"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <CabecalhoOrdenavel
-                      texto="Transferências (un)"
-                      coluna="transferido"
-                      alinhamento="center"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <CabecalhoOrdenavel
-                      texto="Perdas (un)"
-                      coluna="perda"
-                      alinhamento="center"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <CabecalhoOrdenavel
-                      texto="Estoque atual (un)"
-                      coluna="estoqueAtual"
-                      alinhamento="center"
-                      ordenacao={ordenacao}
-                      onClick={ordenarPor}
-                    />
-                    <TableHead className="text-center">Último inventário</TableHead>
-                    <TableHead className="text-center">Conferência</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {linhasOrdenadas.map((linha) => (
-                    <TableRow key={linha.produto.sku}>
-                      <TableCell>
-                        <p className="font-mono text-xs font-semibold">
-                          {codigoProdutoComDigito(linha.produto.sku)}
-                        </p>
-                        <p className="max-w-[280px] truncate text-xs text-muted-foreground">
-                          {linha.produto.descricao}
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs">
-                        {linha.entrada > 0 ? numero(Math.round(linha.entrada)) : "—"}
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs">
-                        {numero(Math.round(linha.vendido))}
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs">
-                        {numero(Math.round(linha.transferido))}
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs">
-                        {numero(Math.round(linha.perda))}
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-xs font-semibold">
-                        {numero(Math.round(linha.estoqueAtual))}
-                      </TableCell>
-                      <TableCell className="text-center text-xs">
-                        {linha.dataInventario ? dataBR(linha.dataInventario) : "Sem inventário"}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge
-                          variant="outline"
-                          className="border-slate-300 bg-slate-50 text-[10px] text-slate-700"
-                        >
-                          Aguardando entradas
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            {!linhas.length && (
-              <p className="p-8 text-center text-xs text-muted-foreground">
-                Nenhum item encontrado.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </PortalLayout>
-  );
-}
-
-function CabecalhoOrdenavel({
-  texto,
-  coluna,
-  alinhamento,
-  ordenacao,
-  onClick,
-}: {
-  texto: string;
-  coluna: ColunaOrdenacao;
-  alinhamento?: "center" | "right";
-  ordenacao: { coluna: ColunaOrdenacao; direcao: DirecaoOrdenacao };
-  onClick: (coluna: ColunaOrdenacao) => void;
-}) {
-  const ativo = ordenacao.coluna === coluna;
-  return (
-    <TableHead
-      className={
-        alinhamento === "center"
-          ? "text-center"
-          : alinhamento === "right"
-            ? "text-right"
-            : undefined
-      }
-    >
-      <button
-        type="button"
-        onClick={() => onClick(coluna)}
-        className={`inline-flex items-center gap-1 text-xs font-semibold hover:text-primary ${alinhamento === "center" ? "justify-center" : alinhamento === "right" ? "justify-end" : ""}`}
-      >
-        {texto}
-        <ArrowUpDown className={`size-3 ${ativo ? "text-primary" : "text-muted-foreground"}`} />
-        {ativo && (
-          <span className="sr-only">
-            {ordenacao.direcao === "asc" ? "crescente" : "decrescente"}
-          </span>
-        )}
-      </button>
-    </TableHead>
-  );
+  return <PortalLayout titulo="Movimentação por SKU" descricao="Consulte um produto por vez, em períodos de até 90 dias.">
+    <div className="space-y-4">
+      <Card className="shadow-panel"><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-sm"><Search className="size-4 text-primary"/>Selecionar produto e loja</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-[1fr_180px_220px]">
+        <div className="space-y-1"><Label htmlFor="produto-movimentacao" className="text-xs">Produto do fornecedor</Label><select id="produto-movimentacao" value={sku} onChange={(event) => setSku(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus:ring-2 focus:ring-ring" disabled={!opcoes.length}><option value="">{opcoes.length ? "Selecione um produto" : "Carregando produtos..."}</option>{opcoes.map((p)=><option key={p.sku} value={p.sku}>{p.codigoRms || p.sku} · {p.descricao}{p.marca ? ` · ${p.marca}` : ""}</option>)}</select><p className="text-xs text-muted-foreground">{opcoes.length} produto(s) disponível(is).</p></div>
+        <div className="space-y-1"><Label htmlFor="periodo-movimentacao" className="text-xs">Período</Label><select id="periodo-movimentacao" value={dias} onChange={(event) => setDias(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus:ring-2 focus:ring-ring">{[7,15,30,60,90].map((d)=><option key={d} value={String(d)}>Últimos {d} dias</option>)}</select></div>
+        <div className="space-y-1"><Label htmlFor="loja-movimentacao" className="text-xs">Loja para análise</Label><select id="loja-movimentacao" value={loja} onChange={(event) => setLoja(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus:ring-2 focus:ring-ring" disabled={!dados}><option value="todas">Todas as lojas</option>{lojasDisponiveis.map((lojaId) => <option key={lojaId} value={lojaId}>Loja {lojaId}</option>)}</select><p className="text-xs text-muted-foreground">{sku ? (dados ? "Selecione a unidade desejada." : "Carregando lojas...") : "Escolha primeiro um produto."}</p></div>
+      </CardContent></Card>
+      {erro && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
+      {carregando && <p className="py-10 text-center text-sm text-muted-foreground">Consultando movimentações...</p>}
+      {!sku && !carregando && <p className="py-12 text-center text-sm text-muted-foreground">Escolha um SKU para carregar a movimentação.</p>}
+      {dados && !carregando && <Card className="shadow-panel"><CardHeader><CardTitle className="flex items-center gap-2 text-sm"><ArrowLeftRight className="size-4 text-primary"/>{dados.produto.descricao} · {dados.produto.codigoRms || dados.produto.sku}</CardTitle><p className="pt-2 text-xs text-muted-foreground">{dados.inicio && dados.fim ? `${dataBR(dados.inicio)} a ${dataBR(dados.fim)}` : "Sem movimentação no período"} · Estoque/inventário atual: {numero(estoqueSelecionado)} un{dataEstoqueSelecionada ? ` (${dataBR(dataEstoqueSelecionada)})` : ""}</p><p className="text-xs text-amber-700">Inventário histórico: aguardando carga dos ajustes. Devoluções serão exibidas quando a carga RMS possuir registros.</p></CardHeader><CardContent className="p-0"><div className="overflow-auto"><Table className="min-w-[1250px]"><TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Loja</TableHead><TableHead className="text-right">Entradas</TableHead><TableHead className="text-right">Valor entradas</TableHead><TableHead className="text-right">Vendas</TableHead><TableHead className="text-right">Faturamento</TableHead><TableHead className="text-right">Transferências</TableHead><TableHead className="text-right">Devoluções</TableHead><TableHead className="text-right">Perdas</TableHead><TableHead className="text-right">Valor perdas</TableHead></TableRow></TableHeader><TableBody>
+        {linhasFiltradas.map((x)=><TableRow key={`${x.data}-${x.lojaId}`}><TableCell>{dataBR(x.data)}</TableCell><TableCell>Loja {x.lojaId}</TableCell><TableCell className="text-right">{numero(x.entradas??0)}</TableCell><TableCell className="text-right">{brl(x.valorEntradas??0)}</TableCell><TableCell className="text-right">{numero(x.vendas)}</TableCell><TableCell className="text-right">{brl(x.faturamento)}</TableCell><TableCell className="text-right">{numero(x.transferencias)}</TableCell><TableCell className="text-right">{numero(x.devolucoes??0)}</TableCell><TableCell className="text-right">{numero(x.perdas)}</TableCell><TableCell className="text-right">{brl(x.valorPerdas)}</TableCell></TableRow>)}
+        {linhasFiltradas.length>0 && <TableRow className="font-semibold"><TableCell colSpan={2}>Total</TableCell><TableCell className="text-right">{numero(totais.entradas)}</TableCell><TableCell className="text-right">{brl(totais.valorEntradas)}</TableCell><TableCell className="text-right">{numero(totais.vendas)}</TableCell><TableCell className="text-right">{brl(totais.faturamento)}</TableCell><TableCell className="text-right">{numero(totais.transferencias)}</TableCell><TableCell className="text-right">{numero(totais.devolucoes)}</TableCell><TableCell className="text-right">{numero(totais.perdas)}</TableCell><TableCell className="text-right">{brl(totais.valorPerdas)}</TableCell></TableRow>}
+        {!linhasFiltradas.length && <TableRow><TableCell colSpan={10} className="h-28 text-center text-muted-foreground">Nenhuma movimentação encontrada para a loja selecionada.</TableCell></TableRow>}
+      </TableBody></Table></div></CardContent></Card>}
+      {dados && !carregando && <Card className="shadow-panel"><CardHeader><CardTitle className="text-sm">Posição diária do estoque {loja === "todas" ? "— todas as lojas" : `— Loja ${loja}`}</CardTitle><p className="text-xs text-muted-foreground">Saldo físico registrado ao fim de cada carga disponível. Dias sem snapshot não são estimados.</p></CardHeader><CardContent className="p-0"><Table><TableHeader><TableRow><TableHead>Data da posição</TableHead><TableHead className="text-right">Estoque</TableHead></TableRow></TableHeader><TableBody>{posicoesDiarias.map((item)=><TableRow key={item.data}><TableCell>{dataBR(item.data)}</TableCell><TableCell className="text-right font-medium">{numero(item.estoqueAtual)} un</TableCell></TableRow>)}{!posicoesDiarias.length&&<TableRow><TableCell colSpan={2} className="h-24 text-center text-muted-foreground">Ainda não há snapshots para o período selecionado.</TableCell></TableRow>}</TableBody></Table></CardContent></Card>}
+    </div>
+  </PortalLayout>;
 }

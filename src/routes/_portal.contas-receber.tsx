@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, BanknoteArrowDown, Download, ReceiptText, WalletCards } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PortalLayout } from "@/components/portal-layout";
@@ -17,11 +17,8 @@ import {
 } from "@/components/ui/table";
 import { usePortal } from "@/context/portal-context";
 import { brl, dataBR } from "@/lib/format";
-import {
-  type ContaReceberFornecedor,
-  contasReceberDoFornecedor,
-  faturasDoFornecedor,
-} from "@/lib/mock-data";
+import { vencimentoFinanceiroVisivel } from "@/lib/financeiro-vencimento";
+import { fetchContasReceber, fetchFaturas, type ContaReceberDB, type FaturaDB } from "@/api";
 
 export const Route = createFileRoute("/_portal/contas-receber")({
   head: () => ({
@@ -43,14 +40,14 @@ export const Route = createFileRoute("/_portal/contas-receber")({
   component: ContasReceberPage,
 });
 
-const statusClasses: Record<ContaReceberFornecedor["status"], string> = {
+const statusClasses: Record<ContaReceberDB["status"], string> = {
   Aberto: "bg-warning-soft text-warning",
   Programado: "bg-success-soft text-success",
   "Em análise": "bg-muted text-muted-foreground",
   Descontado: "bg-primary/10 text-primary",
 };
 
-const tipoClasses: Record<ContaReceberFornecedor["tipo"], string> = {
+const tipoClasses: Record<ContaReceberDB["tipo"], string> = {
   "Acordo comercial": "bg-primary/10 text-primary",
   Bonificação: "bg-success-soft text-success",
   Devolução: "bg-danger-soft text-danger",
@@ -60,19 +57,33 @@ const tipoClasses: Record<ContaReceberFornecedor["tipo"], string> = {
 
 function ContasReceberPage() {
   const { fornecedor, dadosFornecedorVersao } = usePortal();
+  const [contas, setContas] = useState<ContaReceberDB[]>([]);
+  const [faturas, setFaturas] = useState<FaturaDB[]>([]);
   const [buscaTabela, setBuscaTabela] = useState("");
   const [ordenacao, setOrdenacao] = useState<{ campo: string; asc: boolean }>({ campo: "vencimento", asc: true });
 
-  const contas = useMemo(
-    () => contasReceberDoFornecedor(fornecedor.codigo),
-    [fornecedor.codigo, dadosFornecedorVersao],
-  );
+  useEffect(() => {
+    let ativo = true;
+    Promise.all([
+      fetchContasReceber({ data: fornecedor.codigo }),
+      fetchFaturas({ data: fornecedor.codigo }),
+    ]).then(([novasContas, novasFaturas]) => {
+      if (ativo) { setContas(novasContas); setFaturas(novasFaturas); }
+    }).catch((erro) => {
+      console.error("Erro ao carregar contas financeiras:", erro);
+      if (ativo) { setContas([]); setFaturas([]); }
+    });
+    return () => { ativo = false; };
+  }, [fornecedor.codigo, dadosFornecedorVersao]);
   const titulosAbertos = useMemo(
     () =>
-      faturasDoFornecedor(fornecedor.codigo)
-        .filter((fatura) => fatura.status === "A vencer")
+      faturas
+        .filter(
+          (fatura) =>
+            fatura.status === "A vencer" && vencimentoFinanceiroVisivel(fatura.dataPagamento),
+        )
         .sort((a, b) => a.dataPagamento.localeCompare(b.dataPagamento)),
-    [fornecedor.codigo, dadosFornecedorVersao],
+    [faturas],
   );
   const proximoPagamento = titulosAbertos[0];
   const contasProgramadas = useMemo(

@@ -1,6 +1,7 @@
 import { addDays, format } from "date-fns";
 import { lojaForaDoPortalFornecedor } from "@/lib/lojas-excluidas-portal";
 import { normalizarCodigoFornecedor, soDigitos } from "@/lib/fornecedor-codigo";
+import { vencimentoFinanceiroVisivel } from "@/lib/financeiro-vencimento";
 import {
   agendasRms,
   createDynamicArrayProxy,
@@ -404,14 +405,18 @@ export const faturasDoFornecedor = (codigoFornecedor: string = fornecedor.codigo
   const code = soDigitos(codigoFornecedor);
   if (globalDbCache.faturas) {
     const exatas = globalDbCache.faturas.filter(
-      (f) => f.fornecedorCodigo === code && !agendasTransferencia.has(f.agendaRms),
+      (f) =>
+        f.fornecedorCodigo === code &&
+        !agendasTransferencia.has(f.agendaRms) &&
+        vencimentoFinanceiroVisivel(f.dataPagamento),
     );
     if (exatas.length > 0) return exatas;
     const base = normalizarCodigoFornecedor(code);
     return globalDbCache.faturas.filter(
       (f) =>
         normalizarCodigoFornecedor(f.fornecedorCodigo) === base &&
-        !agendasTransferencia.has(f.agendaRms),
+        !agendasTransferencia.has(f.agendaRms) &&
+        vencimentoFinanceiroVisivel(f.dataPagamento),
     );
   }
   const activeForn = fornecedor;
@@ -426,7 +431,7 @@ export const faturasDoFornecedor = (codigoFornecedor: string = fornecedor.codigo
       const filial = lojaPorCodigo(f.lojaId) ?? lojaPorCodigo(f.lojaId, "local");
       if (filial?.tipo !== "D") return false;
     }
-    return true;
+    return vencimentoFinanceiroVisivel(f.dataPagamento);
   });
 };
 
@@ -552,10 +557,8 @@ export const contasReceberDoFornecedor = (
   codigoFornecedor: string = fornecedor.codigo,
 ): ContaReceberFornecedor[] => {
   const code = soDigitos(codigoFornecedor);
-  const hoje = new Date();
-  const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
   const aberta = (conta: ContaReceberFornecedor) =>
-    conta.status !== "Descontado" && (!conta.vencimento || conta.vencimento >= hojeIso);
+    conta.status !== "Descontado" && vencimentoFinanceiroVisivel(conta.vencimento);
   if (globalDbCache.contasReceber) {
     return globalDbCache.contasReceber.filter(
       (conta) => conta.fornecedorCodigo === code && aberta(conta),
@@ -639,6 +642,8 @@ export type Perda = {
   valorTotal: number;
   data: string;
   ocorrencias: number;
+  agendaRms?: "520" | "8";
+  origem?: "Avaria física · Agenda 520" | "Devolução ao fornecedor · Agenda 8";
 };
 
 const all_perdas: Perda[] = [

@@ -26,6 +26,7 @@ import {
   ClipboardList,
   BarChart3,
   Store,
+  ArrowLeftRight,
 } from "lucide-react";
 
 import { LiderLogo } from "@/components/lider-logo";
@@ -60,6 +61,7 @@ const itens = [
     icon: PackagePlus,
   },
   { title: "Estoque", url: "/estoque", icon: PackageCheck },
+  { title: "Movimentação por SKU", url: "/movimentacoes", icon: ArrowLeftRight },
   {
     title: "Ruptura e Perda Venda",
     url: "/ruptura-venda",
