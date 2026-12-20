@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { brl, dataBR, percentual, numero } from "@/lib/format";
 import {
   fetchOfertasIntelider,
+  fetchEstoque,
   fetchProdutos,
   fetchVendas,
   submitSolicitacaoRebaixa,
@@ -62,6 +63,7 @@ function OfertasRebaixasPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [produtos, setProdutos] = useState<any[]>([]);
   const [vendas, setVendas] = useState<any[]>([]);
+  const [estoque, setEstoque] = useState<any[]>([]);
   const [titulo, setTitulo] = useState("REBAIXA");
   const [dataInicio, setDataInicio] = useState("");
   const [dataFim, setDataFim] = useState("");
@@ -72,12 +74,13 @@ function OfertasRebaixasPage() {
   const [buscaLoja, setBuscaLoja] = useState("");
   const [filtroCodigo, setFiltroCodigo] = useState("");
   const [filtroDescricao, setFiltroDescricao] = useState("");
-  const [filtroSegmento, setFiltroSegmento] = useState("");
+  const [filtroFamilia, setFiltroFamilia] = useState("");
   const [filtroPreco, setFiltroPreco] = useState("");
   const [tiposDesconto, setTiposDesconto] = useState<Record<string, "R$" | "%">>({});
   const [valoresDesconto, setValoresDesconto] = useState<Record<string, string>>({});
+  const [escoposFamilia, setEscoposFamilia] = useState<Record<string, "item" | "familia">>({});
   const [ordenacao, setOrdenacao] = useState<{
-    campo: "codigo" | "descricao" | "segmento" | "preco";
+    campo: "codigo" | "descricao" | "familia" | "preco" | "estoque" | "cobertura";
     asc: boolean;
   }>({ campo: "descricao", asc: true });
   const [enviando, setEnviando] = useState(false);
@@ -102,6 +105,7 @@ function OfertasRebaixasPage() {
     let ativo = true;
     setProdutos([]);
     setVendas([]);
+    setEstoque([]);
     fetchProdutos({ data: codigoFornecedorAtivo })
       .then((resultado) => {
         if (ativo) setProdutos(resultado);
@@ -116,6 +120,13 @@ function OfertasRebaixasPage() {
       .catch(() => {
         if (ativo) setVendas([]);
       });
+    fetchEstoque({ data: codigoFornecedorAtivo })
+      .then((resultado) => {
+        if (ativo) setEstoque(resultado);
+      })
+      .catch(() => {
+        if (ativo) setEstoque([]);
+      });
     return () => {
       ativo = false;
     };
@@ -123,6 +134,63 @@ function OfertasRebaixasPage() {
 
   const rebaixas = dados?.rebaixas ?? [];
   const ofertasValidade = dados?.validade ?? [];
+
+  const metricasPorSku = useMemo(() => {
+    const estoqueMap = new Map<string, number>();
+    for (const linha of estoque) {
+      const sku = String(linha.sku ?? "");
+      estoqueMap.set(sku, (estoqueMap.get(sku) ?? 0) + Number(linha.estoqueAtual ?? 0));
+    }
+    const vendaMap = new Map<string, { quantidade: number; dias: Set<string> }>();
+    for (const linha of vendas) {
+      const sku = String(linha.sku ?? "");
+      const atual = vendaMap.get(sku) ?? { quantidade: 0, dias: new Set<string>() };
+      atual.quantidade += Number(linha.quantidade ?? 0);
+      atual.dias.add(String(linha.data ?? ""));
+      vendaMap.set(sku, atual);
+    }
+    return new Map(
+      produtos.map((produto) => {
+        const sku = String(produto.sku ?? produto.codigoProdutoRms ?? "");
+        const venda = vendaMap.get(sku);
+        const mediaDiaria = venda && venda.dias.size ? venda.quantidade / venda.dias.size : 0;
+        const estoqueAtual = estoqueMap.get(sku) ?? 0;
+        return [sku, {
+          estoqueAtual,
+          coberturaDias: mediaDiaria > 0 ? estoqueAtual / mediaDiaria : null,
+        }];
+      }),
+    );
+  }, [estoque, produtos, vendas]);
+
+  const codigoPaiDoProduto = (produto: any) => String(produto.codigoPai ?? "").trim();
+  const codigoFamiliaDoProduto = (produto: any) => {
+    const sku = String(produto.sku ?? produto.codigoProdutoRms ?? "");
+    const codigoPai = codigoPaiDoProduto(produto);
+    if (codigoPai) return codigoPai;
+    return produtos.some((item) => codigoPaiDoProduto(item) === sku) ? sku : "";
+  };
+  const paiExisteNoCatalogo = (codigoPai: string) =>
+    Boolean(codigoPai) && produtos.some((produto) => {
+      const sku = String(produto.sku ?? produto.codigoProdutoRms ?? "");
+      return sku === codigoPai;
+    });
+  const configuracaoOferta = (produto: any) => {
+    const sku = String(produto.sku ?? produto.codigoProdutoRms ?? "");
+    const codigoPai = codigoFamiliaDoProduto(produto);
+    if (codigoPai && escoposFamilia[codigoPai] === "familia" && paiExisteNoCatalogo(codigoPai)) {
+      const pai = produtos.find((item) => String(item.sku ?? item.codigoProdutoRms ?? "") === codigoPai);
+      if (pai) {
+        const paiSku = String(pai.sku ?? pai.codigoProdutoRms ?? "");
+        return {
+          sku: paiSku,
+          tipo: tiposDesconto[paiSku] ?? "R$",
+          valor: valoresDesconto[paiSku] ?? "0",
+        };
+      }
+    }
+    return { sku, tipo: tiposDesconto[sku] ?? "R$", valor: valoresDesconto[sku] ?? "0" };
+  };
 
   const rebaixasFiltradas = useMemo(() => {
     const termo = busca.toLowerCase();
@@ -166,18 +234,18 @@ function OfertasRebaixasPage() {
   const produtosFiltrados = useMemo(() => {
     const codigo = filtroCodigo.toLowerCase();
     const descricao = filtroDescricao.toLowerCase();
-    const segmento = filtroSegmento.toLowerCase();
+    const familia = filtroFamilia.toLowerCase();
     const preco = filtroPreco.replace(",", ".");
     return produtos
       .filter((p) => {
         const sku = String(p.sku ?? p.codigoProdutoRms ?? "").toLowerCase();
         const desc = String(p.descricao ?? "").toLowerCase();
-        const seg = String(p.departamento ?? p.categoria ?? "OUTROS").toLowerCase();
+        const fam = codigoFamiliaDoProduto(p) || String(p.familia ?? "Sem família RMS");
         const valor = String(Number(p.precoTabela ?? 0));
         return (
           sku.includes(codigo) &&
           desc.includes(descricao) &&
-          seg.includes(segmento) &&
+          fam.toLowerCase().includes(familia) &&
           (!preco || valor.includes(preco))
         );
       })
@@ -187,30 +255,38 @@ function OfertasRebaixasPage() {
             ? String(a.sku ?? a.codigoProdutoRms ?? "")
             : ordenacao.campo === "descricao"
               ? String(a.descricao ?? "")
-              : ordenacao.campo === "segmento"
-                ? String(a.departamento ?? a.categoria ?? "OUTROS")
-                : Number(a.precoTabela ?? 0);
+            : ordenacao.campo === "familia"
+                ? codigoFamiliaDoProduto(a) || String(a.familia ?? "Sem família RMS")
+                : ordenacao.campo === "estoque"
+                  ? Number(metricasPorSku.get(String(a.sku ?? a.codigoProdutoRms ?? ""))?.estoqueAtual ?? 0)
+                  : ordenacao.campo === "cobertura"
+                    ? Number(metricasPorSku.get(String(a.sku ?? a.codigoProdutoRms ?? ""))?.coberturaDias ?? -1)
+                    : Number(a.precoTabela ?? 0);
         const bv =
           ordenacao.campo === "codigo"
             ? String(b.sku ?? b.codigoProdutoRms ?? "")
             : ordenacao.campo === "descricao"
               ? String(b.descricao ?? "")
-              : ordenacao.campo === "segmento"
-                ? String(b.departamento ?? b.categoria ?? "OUTROS")
-                : Number(b.precoTabela ?? 0);
+            : ordenacao.campo === "familia"
+                ? codigoFamiliaDoProduto(b) || String(b.familia ?? "Sem família RMS")
+                : ordenacao.campo === "estoque"
+                  ? Number(metricasPorSku.get(String(b.sku ?? b.codigoProdutoRms ?? ""))?.estoqueAtual ?? 0)
+                  : ordenacao.campo === "cobertura"
+                    ? Number(metricasPorSku.get(String(b.sku ?? b.codigoProdutoRms ?? ""))?.coberturaDias ?? -1)
+                    : Number(b.precoTabela ?? 0);
         const cmp =
           typeof av === "number" && typeof bv === "number"
             ? av - bv
             : String(av).localeCompare(String(bv), "pt-BR", { numeric: true, sensitivity: "base" });
         return ordenacao.asc ? cmp : -cmp;
       });
-  }, [produtos, filtroCodigo, filtroDescricao, filtroSegmento, filtroPreco, ordenacao]);
+  }, [produtos, filtroCodigo, filtroDescricao, filtroFamilia, filtroPreco, ordenacao, metricasPorSku]);
 
   const itensComRebaixa = useMemo(
     () =>
       produtos.filter((p) => {
-        const sku = String(p.sku ?? p.codigoProdutoRms ?? "");
-        return (Number((valoresDesconto[sku] ?? "0").replace(",", ".")) || 0) > 0;
+        const config = configuracaoOferta(p);
+        return (Number(config.valor.replace(",", ".")) || 0) > 0;
       }),
     [produtos, valoresDesconto],
   );
@@ -218,10 +294,9 @@ function OfertasRebaixasPage() {
   const totalEstimadoRebaixa = useMemo(
     () =>
       itensComRebaixa.reduce((total, p) => {
-        const sku = String(p.sku ?? p.codigoProdutoRms ?? "");
-        const tipo = tiposDesconto[sku] ?? "R$";
-        const valor = Number((valoresDesconto[sku] ?? "0").replace(",", ".")) || 0;
-        return total + previsaoProduto(sku, tipo, valor).total;
+        const config = configuracaoOferta(p);
+        const valor = Number(config.valor.replace(",", ".")) || 0;
+        return total + previsaoProduto(config.sku, config.tipo, valor).total;
       }, 0),
     [itensComRebaixa, tiposDesconto, valoresDesconto, vendas, dataInicio, dataFim],
   );
@@ -236,6 +311,35 @@ function OfertasRebaixasPage() {
         o.status.toLowerCase().includes(termo),
     );
   }, [busca, ofertasValidade]);
+
+  const totalRebaixasExibidas = useMemo(
+    () =>
+      rebaixasFiltradas.reduce(
+        (total, item) => total + Math.max(0, Number(item.reembolsoEstimado) || 0),
+        0,
+      ),
+    [rebaixasFiltradas],
+  );
+
+  const totalResponsabilidadeFornecedor = useMemo(
+    () =>
+      rebaixasFiltradas
+        .filter((item) => item.responsabilidade === "fornecedor")
+        .reduce((total, item) => total + Math.max(0, Number(item.reembolsoEstimado) || 0), 0),
+    [rebaixasFiltradas],
+  );
+
+  const totalDescontoValidade = useMemo(
+    () =>
+      ofertasFiltradas.reduce(
+        (total, item) =>
+          total +
+          Math.max(0, Number(item.precoNormal) - Number(item.precoOferta)) *
+            Math.max(0, Number(item.quantidadeVendida) || 0),
+        0,
+      ),
+    [ofertasFiltradas],
+  );
 
   return (
     <PortalLayout
@@ -260,6 +364,30 @@ function OfertasRebaixasPage() {
               className="pl-8"
             />
           </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <Card className="shadow-panel">
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">Total das rebaixas exibidas</p>
+              <p className="mt-1 text-2xl font-bold text-primary">{brl(totalRebaixasExibidas)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Soma dos reembolsos estimados no filtro atual.</p>
+            </CardContent>
+          </Card>
+          <Card className="shadow-panel">
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">Parcela do fornecedor</p>
+              <p className="mt-1 text-2xl font-bold text-primary">{brl(totalResponsabilidadeFornecedor)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Somente itens classificados como reembolso do fornecedor.</p>
+            </CardContent>
+          </Card>
+          <Card className="shadow-panel">
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">Desconto em ofertas de validade</p>
+              <p className="mt-1 text-2xl font-bold text-primary">{brl(totalDescontoValidade)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Diferença de preço sobre a quantidade já vendida.</p>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Componente de Abas */}
@@ -665,12 +793,12 @@ function OfertasRebaixasPage() {
                             </button>
                           </div>
                         </TableHead>
-                        <TableHead className="w-[110px] px-1 text-center">
+                        <TableHead className="w-[180px] px-1 text-center">
                           <div className="flex items-center gap-1">
                             <Input
-                              value={filtroSegmento}
-                              onChange={(e) => setFiltroSegmento(e.target.value)}
-                              placeholder="Segmento"
+                              value={filtroFamilia}
+                              onChange={(e) => setFiltroFamilia(e.target.value)}
+                              placeholder="Família RMS"
                               className="h-7 w-full text-center text-xs"
                             />
                             <button
@@ -678,17 +806,27 @@ function OfertasRebaixasPage() {
                               className="text-muted-foreground"
                               onClick={() =>
                                 setOrdenacao((o) => ({
-                                  campo: "segmento",
-                                  asc: o.campo === "segmento" ? !o.asc : true,
+                                  campo: "familia",
+                                  asc: o.campo === "familia" ? !o.asc : true,
                                 }))
                               }
-                              aria-label="Ordenar segmento"
+                              aria-label="Ordenar família RMS"
                             >
                               ↕
                             </button>
                           </div>
                         </TableHead>
                         <TableHead className="w-[125px] px-1 text-center">Comprador</TableHead>
+                        <TableHead className="w-[95px] px-1 text-center">
+                          <button type="button" className="underline-offset-2 hover:underline" onClick={() => setOrdenacao((o) => ({ campo: "estoque", asc: o.campo === "estoque" ? !o.asc : true }))}>
+                            Estoque ↕
+                          </button>
+                        </TableHead>
+                        <TableHead className="w-[105px] px-1 text-center">
+                          <button type="button" className="underline-offset-2 hover:underline" onClick={() => setOrdenacao((o) => ({ campo: "cobertura", asc: o.campo === "cobertura" ? !o.asc : true }))}>
+                            Cobertura ↕
+                          </button>
+                        </TableHead>
                         <TableHead className="w-[125px] px-1 text-center">
                           <div className="flex items-center gap-1">
                             <Input
@@ -724,9 +862,15 @@ function OfertasRebaixasPage() {
                     <TableBody>
                       {produtosFiltrados.map((p) => {
                         const sku = String(p.sku ?? p.codigoProdutoRms ?? "");
-                        const tipo = tiposDesconto[sku] ?? "R$";
-                        const valor = Number((valoresDesconto[sku] ?? "0").replace(",", ".")) || 0;
+                        const config = configuracaoOferta(p);
+                        const tipo = config.tipo;
+                        const valor = Number(config.valor.replace(",", ".")) || 0;
                         const preco = Number(p.precoTabela ?? 0);
+                        const codigoPai = codigoFamiliaDoProduto(p);
+                        const paiValido = paiExisteNoCatalogo(codigoPai);
+                        const familia = codigoPai || String(p.familia ?? "Sem família RMS");
+                        const metricas = metricasPorSku.get(sku);
+                        const eFilhoComEscopoPai = Boolean(codigoPai && escoposFamilia[codigoPai] === "familia" && paiValido && sku !== codigoPai);
                         const comprador = p.compradorNome || p.compradorCodigo || "Não cadastrado";
                         const unidadeVenda =
                           p.unidadeVenda || p.tipoUnidadeVenda || p.unidade || "UN";
@@ -743,26 +887,45 @@ function OfertasRebaixasPage() {
                             >
                               {p.descricao}
                             </TableCell>
-                            <TableCell className="max-w-[150px] truncate px-1 text-center">
-                              {p.departamento || p.categoria || "OUTROS"}
-                            </TableCell>
                             <TableCell
                               className="max-w-[125px] truncate px-1 text-center"
-                              title={comprador}
+                              title={familia}
                             >
+                              <span className="font-mono">{familia}</span>
+                              {codigoPai && paiValido ? (
+                                <span className="ml-1 text-[10px] text-muted-foreground">{sku === codigoPai ? "pai" : "filho"}</span>
+                              ) : null}
+                            </TableCell>
+                            <TableCell className="max-w-[125px] truncate px-1 text-center" title={comprador}>
                               {comprador}
+                            </TableCell>
+                            <TableCell className="px-1 text-center font-mono">
+                              {numero(metricas?.estoqueAtual ?? 0)}
+                            </TableCell>
+                            <TableCell className="px-1 text-center font-mono">
+                              {metricas?.coberturaDias == null ? "—" : `${numero(Math.round(metricas.coberturaDias))} d`}
                             </TableCell>
                             <TableCell className="px-1 text-center whitespace-nowrap">
                               {brl(preco)}
                             </TableCell>
                             <TableCell className="px-1 text-center">
+                              {sku === codigoPai && paiValido ? (
+                                <select
+                                  value={escoposFamilia[codigoPai] ?? "item"}
+                                  onChange={(e) => setEscoposFamilia((v) => ({ ...v, [codigoPai]: e.target.value as "item" | "familia" }))}
+                                  className="mb-1 h-7 w-full rounded-md border bg-background px-1 text-center text-[10px]"
+                                >
+                                  <option value="item">Só este item</option>
+                                  <option value="familia">Família inteira</option>
+                                </select>
+                              ) : null}
                               <select
-                                disabled={!periodoValido}
+                                disabled={!periodoValido || eFilhoComEscopoPai}
                                 value={tipo}
                                 onChange={(e) =>
                                   setTiposDesconto((v) => ({
                                     ...v,
-                                    [sku]: e.target.value as "R$" | "%",
+                                    [config.sku]: e.target.value as "R$" | "%",
                                   }))
                                 }
                                 className="h-8 w-full rounded-md border bg-background px-1 text-center text-xs"
@@ -773,10 +936,10 @@ function OfertasRebaixasPage() {
                             </TableCell>
                             <TableCell className="px-1 text-center">
                               <Input
-                                disabled={!periodoValido}
-                                value={valoresDesconto[sku] ?? "0"}
+                                disabled={!periodoValido || eFilhoComEscopoPai}
+                                value={config.valor}
                                 onChange={(e) =>
-                                  setValoresDesconto((v) => ({ ...v, [sku]: e.target.value }))
+                                  setValoresDesconto((v) => ({ ...v, [config.sku]: e.target.value }))
                                 }
                                 inputMode="decimal"
                                 className="h-8 w-full text-center text-xs"
@@ -788,11 +951,11 @@ function OfertasRebaixasPage() {
                               {brl(precoOferta)}
                             </TableCell>
                             <TableCell className="px-1 text-center font-mono">
-                              {numero(Math.round(previsaoProduto(sku, tipo, valor).quantidade))}{" "}
+                              {numero(Math.round(previsaoProduto(config.sku, tipo, valor).quantidade))}{" "}
                               {unidadeVenda}
                             </TableCell>
                             <TableCell className="px-1 text-center font-mono font-semibold text-primary">
-                              {brl(previsaoProduto(sku, tipo, valor).total)}
+                              {brl(previsaoProduto(config.sku, tipo, valor).total)}
                             </TableCell>
                           </TableRow>
                         );
@@ -827,42 +990,42 @@ function OfertasRebaixasPage() {
                             sku: p.sku,
                             descricao: p.descricao,
                             precoVigente: p.precoTabela,
+                            codigoPai: p.codigoPai ?? (codigoFamiliaDoProduto(p) || null),
+                            escopoFamilia: codigoFamiliaDoProduto(p)
+                              ? escoposFamilia[codigoFamiliaDoProduto(p)] ?? "item"
+                              : "item",
+                            estoqueAtual: metricasPorSku.get(String(p.sku ?? p.codigoProdutoRms ?? ""))?.estoqueAtual ?? 0,
+                            coberturaDias: metricasPorSku.get(String(p.sku ?? p.codigoProdutoRms ?? ""))?.coberturaDias ?? null,
                             compradorCodigo: p.compradorCodigo,
                             compradorNome: p.compradorNome,
                             segmento: segmentoIntelider(p.departamentoCodigo, p.departamento),
                             tipoDesconto:
-                              tiposDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "R$",
+                              configuracaoOferta(p).tipo,
                             valorDesconto: Number(
-                              (valoresDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "0").replace(
+                              configuracaoOferta(p).valor.replace(
                                 ",",
                                 ".",
                               ),
                             ),
                             vendaMediaDiaria: previsaoProduto(
-                              String(p.sku ?? p.codigoProdutoRms),
-                              tiposDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "R$",
+                              configuracaoOferta(p).sku,
+                              configuracaoOferta(p).tipo,
                               Number(
-                                (
-                                  valoresDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "0"
-                                ).replace(",", "."),
+                                configuracaoOferta(p).valor.replace(",", "."),
                               ),
                             ).mediaDiaria,
                             quantidadePrevista: previsaoProduto(
-                              String(p.sku ?? p.codigoProdutoRms),
-                              tiposDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "R$",
+                              configuracaoOferta(p).sku,
+                              configuracaoOferta(p).tipo,
                               Number(
-                                (
-                                  valoresDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "0"
-                                ).replace(",", "."),
+                                configuracaoOferta(p).valor.replace(",", "."),
                               ),
                             ).quantidade,
                             reembolsoEstimado: previsaoProduto(
-                              String(p.sku ?? p.codigoProdutoRms),
-                              tiposDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "R$",
+                              configuracaoOferta(p).sku,
+                              configuracaoOferta(p).tipo,
                               Number(
-                                (
-                                  valoresDesconto[String(p.sku ?? p.codigoProdutoRms)] ?? "0"
-                                ).replace(",", "."),
+                                configuracaoOferta(p).valor.replace(",", "."),
                               ),
                             ).total,
                           })),

@@ -57,6 +57,8 @@ export type ProdutoDB = {
   sku: string;
   codigoProdutoRms: string;
   digitoProdutoRms: string;
+  /** GIT_CODIGO_PAI do RMS; sem este campo não se permite expandir oferta. */
+  codigoPai?: string | null;
   descricao: string;
   categoria: string;
   departamentoCodigo: string;
